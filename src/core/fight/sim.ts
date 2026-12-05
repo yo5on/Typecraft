@@ -15,6 +15,7 @@ import {
   JOINTS,
   lerp,
   lerpPose,
+  lerpV,
   solvePose,
   toWorld,
   v,
@@ -64,6 +65,12 @@ const CHASE = 0.08;
 const FLINCH_CHASE = 0.08;
 /** Freeze from a per-letter strike: short, so a flurry keeps its rhythm. */
 const LIGHT_HITSTOP = 2;
+/** A letter strike's flinch: how far the head snaps toward the hit reaction, its length in ticks, and the push back, m/s. */
+const FLINCH_POSE = 0.5;
+/** The torso moves far less than the head turns, so the next letter still reaches. */
+const FLINCH_BODY = 0.1;
+const FLINCH_TICKS = 12;
+const LIGHT_PUSH = 0.15;
 /** Attacks typed while busy wait here; extras beyond this are dropped. */
 export const QUEUE_MAX = 3;
 
@@ -111,6 +118,8 @@ export interface FighterState {
   prep: { move: MoveId; charge: number } | null;
   /** Tremble left by a typo while charging (1 → 0). */
   wobble: number;
+  /** Head snap from a letter strike (ticks since it landed), toward the reaction for the zone hit. Hands are left alone. */
+  flinch: { zone: HurtZone; t: number } | null;
   /** Attacks that arrived while busy; they fire in order as soon as the fighter is free. */
   queue: QueuedAttack[];
   /** Hits landed in a row without whiffing, being blocked or being hit. */
@@ -188,6 +197,7 @@ function createFighter(id: FighterId, gap: number): FighterState {
     action: { kind: 'idle' },
     prep: null,
     wobble: 0,
+    flinch: null,
     queue: [],
     combo: 0,
     counter: 0,
@@ -364,6 +374,19 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
       head: target.head + Math.sin(s.tick * 1.9) * w * 2,
     };
     f.wobble = Math.max(0, f.wobble - 1 / 18);
+  }
+  if (f.flinch) {
+    const r = REACTIONS[f.flinch.zone];
+    // Eased in over 3 ticks (no joint jumps), then out.
+    const t = ++f.flinch.t;
+    const k = (t < 3 ? t / 3 : 1 - (t - 3) / (FLINCH_TICKS - 3)) * FLINCH_POSE;
+    target = {
+      ...target,
+      hip: lerpV(target.hip, r.hip, k * FLINCH_BODY),
+      lean: lerp(target.lean, r.lean, k * FLINCH_BODY),
+      head: lerp(target.head, r.head, k),
+    };
+    if (t >= FLINCH_TICKS) f.flinch = null;
   }
 
   f.pose = lerpPose(f.pose, target, follow);
@@ -564,8 +587,11 @@ function resolveHits(s: FightState) {
     if (!light) o.vx = f.facing * m.knockback.x * power;
     // Being hit interrupts a guard or dodge, and drops anything queued. A letter strike only flinches the foe
     // (a tremble and a nudge): it never stuns, so the foe can still attack through a flurry.
-    if (light) o.wobble = 1;
-    else o.queue = [];
+    if (light) {
+      o.wobble = 1;
+      o.flinch = { zone, t: 0 };
+      if (Math.abs(o.vx) < LIGHT_PUSH) o.vx = f.facing * LIGHT_PUSH;
+    } else o.queue = [];
     // Longer strings hit harder on screen: a little extra freeze every second hit. Letter hits barely pause.
     s.hitstop = Math.max(
       s.hitstop,

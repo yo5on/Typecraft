@@ -53,10 +53,14 @@ export class FightRenderer {
   tick(s: Readonly<FightState>) {
     for (const e of s.events) {
       if (e.kind === 'hit') {
-        this.trauma = Math.min(1, this.trauma + (e.heavy ? 0.6 : e.light ? 0.12 : 0.32));
+        // A flurry builds: each letter in a long string shakes and sparks a little more than the last.
+        const build = Math.min(e.combo, 12) / 12;
+        this.trauma = Math.min(1, this.trauma + (e.heavy ? 0.6 : e.light ? 0.1 + 0.12 * build : 0.32));
         if (e.heavy) this.punch = 1;
+        else if (!e.light) this.punch = Math.max(this.punch, 0.4);
+        else this.punch = Math.max(this.punch, 0.25 * build);
         this.flash[e.attacker === 0 ? 1 : 0] = 1;
-        const n = e.heavy ? 16 : e.light ? 4 : 9;
+        const n = e.heavy ? 16 : e.light ? 4 + Math.round(5 * build) : 9;
         for (let i = 0; i < n; i++) {
           const a = (this.rng() - 0.5) * 1.6;
           const speed = 2 + this.rng() * (e.heavy ? 7 : 4);
