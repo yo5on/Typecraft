@@ -47,7 +47,8 @@ export class TypingAttack {
  */
 export class TypingFighter {
   attack: TypingAttack;
-  defense: { session: TypingSession; mistakes: number } | null = null;
+  /** `from`: in inline mode, where in the attack word the defence starts (0 otherwise). */
+  defense: { session: TypingSession; mistakes: number; from: number } | null = null;
   /** How this threat is being answered once the defence word is done. */
   private answer: 'block' | 'dodge' | null = null;
   /** A defence word the threat ended before it was finished: it comes back for the next threat. */
@@ -59,7 +60,8 @@ export class TypingFighter {
 
   constructor(
     readonly fighter: FighterId,
-    private readonly nextWord: { attack: () => string; defense: () => string },
+    /** Without `defense`, defence is inline: the rest of the word being typed becomes the defence word. */
+    private readonly nextWord: { attack: () => string; defense?: () => string },
   ) {
     this.attack = new TypingAttack(nextWord.attack(), fighter);
   }
@@ -70,15 +72,26 @@ export class TypingFighter {
     const foe = s.fighters[this.fighter === 0 ? 1 : 0];
     const fighter = this.fighter;
     if (s.winner !== null || !telegraphing(foe)) {
-      if (this.defense) this.spare = this.defense.session.target;
+      const d = this.defense;
+      const out: FightInput[] = [];
+      if (d && this.nextWord.defense) this.spare = d.session.target;
+      // Inline: letters typed for an unfinished defence count toward the attack word, so the cursor stays put.
+      else if (d)
+        for (const ch of d.session.target.slice(0, d.session.pos)) out.push(...this.attack.key(ch, 0));
       this.defense = null;
       this.answer = null;
-      return [];
+      return out.slice(-1);
     }
     if (!this.defense && !this.answer && me.action.kind !== 'ko') {
+      const a = this.attack;
+      const inline = !this.nextWord.defense;
       this.defense = {
-        session: new TypingSession(this.spare ?? this.nextWord.defense(), 'stop'),
+        session: new TypingSession(
+          inline ? a.word.slice(a.session.pos) : (this.spare ?? this.nextWord.defense!()),
+          'stop',
+        ),
         mistakes: 0,
+        from: inline ? a.session.pos : 0,
       };
       this.spare = null;
     }
@@ -100,6 +113,8 @@ export class TypingFighter {
       if (!d.session.done) return [];
       this.answer = d.mistakes === 0 ? 'dodge' : 'block';
       this.defense = null;
+      // Inline: the word was spent on defence, so the attack moves on to the next one.
+      if (!this.nextWord.defense) this.attack = new TypingAttack(this.nextWord.attack(), this.fighter);
       return [{ fighter: this.fighter, kind: 'block' }];
     }
     const a = this.attack;

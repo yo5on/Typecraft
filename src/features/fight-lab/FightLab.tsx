@@ -19,6 +19,7 @@ import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
 import { FightRenderer, SKINS } from '../../ui/fight/renderer';
+import { TypingText } from '../../ui/typing/TypingText';
 import { useTypingKeys } from '../../ui/typing/useTypingKeys';
 import s from './FightLab.module.css';
 
@@ -28,6 +29,8 @@ import s from './FightLab.module.css';
  */
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2] as const;
 const TICK = 1 / TICK_HZ;
+const NO_MISSES: ReadonlySet<number> = new Set();
+
 /** Fighters start apart and walk in. */
 const START_GAP = 2.6;
 /** Ticks a callout ("Counter!", "3 hit combo") stays up. */
@@ -80,27 +83,32 @@ function makeAi(o: Match['opts'], seed: number, tier: number): FightAi | null {
     : null;
 }
 
-/** Words shown before / after the next word in the running text. */
-const BEHIND = 4;
-const AHEAD = 14;
+/** Words of text kept before and after the cursor, enough for the three-line window. */
+const KEEP = 40;
 
 /**
- * One endless running text made of real sentences. Attack and defence words are both taken from it in order,
- * so typing never switches to another sentence or a separate word.
+ * An endless paragraph of real sentences, typed like Free Practice. Attack words are taken in order; a defence
+ * takes over the rest of the word being typed (TypingFighter's inline mode), so the caret never jumps.
  */
 function sentencePickers(rng: () => number) {
-  const line = { words: [] as string[], next: 0, attackAt: 0, defenseAt: 0 };
+  const line = { words: [] as string[], attackAt: -1 };
   // shortcut: the text only grows (a few KB per long run), trim it if runs ever last for hours.
-  const take = () => {
-    while (line.words.length <= line.next + AHEAD)
+  const attack = () => {
+    line.attackAt++;
+    while (line.words.length <= line.attackAt + KEEP)
       line.words.push(...fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' '));
-    return line.next++;
+    return line.words[line.attackAt]!;
   };
-  return {
-    line,
-    attack: () => line.words[(line.attackAt = take())]!,
-    defense: () => line.words[(line.defenseAt = take())]!,
-  };
+  return { line, attack };
+}
+
+/** The visible paragraph and the caret in it: what the attack (or inline defence) has typed so far. */
+function paragraph(l: Match['line'], typed: number) {
+  const from = Math.max(0, l.attackAt - KEEP);
+  const before = l.words.slice(from, l.attackAt);
+  const target = l.words.slice(from, l.attackAt + KEEP).join(' ');
+  const pos = before.reduce((n, w) => n + w.length + 1, 0) + typed;
+  return { target, pos, typed: [...target.slice(0, pos)] };
 }
 
 function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
@@ -384,30 +392,13 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
                 <span class={s.tag}>
                   {defense ? 'Defend' : hud.counterReady ? 'Counter ready' : 'Attack'}
                 </span>
-                <span class={s.word}>
-                  {(() => {
-                    const l = match.current.line;
-                    const from = Math.max(0, l.next - BEHIND);
-                    return l.words.slice(from, l.next + AHEAD).map((w, k) => {
-                      const wi = from + k;
-                      return (
-                        <span key={wi}>
-                          {k > 0 && ' '}
-                          {defense && wi === l.defenseAt ? (
-                            <Word text={defense.session.target} pos={defense.session.pos} />
-                          ) : wi === l.attackAt ? (
-                            <Word text={a.word} pos={a.session.pos} idle={!!defense} />
-                          ) : (
-                            <span class={wi < l.next ? s.done : s.todo}>{w}</span>
-                          )}
-                        </span>
-                      );
-                    });
-                  })()}
-                </span>
+                {(() => {
+                  const p = paragraph(match.current.line, a.session.pos + (defense?.session.pos ?? 0));
+                  return <TypingText target={p.target} pos={p.pos} typed={p.typed} missed={NO_MISSES} />;
+                })()}
                 <span class={s.meta}>
                   {defense
-                    ? 'Type the next word before the strike lands · clean = dodge and counter · with a typo = block'
+                    ? 'Finish this word before the strike lands · clean = dodge and counter · with a typo = block'
                     : `${MOVES[a.move].name} · charge ${Math.round((a.session.pos / a.word.length) * 100)}% · accuracy ${Math.round(player.accuracy * 100)}%`}
                 </span>
               </>
@@ -583,19 +574,6 @@ function sameHud(a: Hud, b: Hud) {
     a.tier === b.tier &&
     a.counterReady === b.counterReady &&
     a.callout === b.callout
-  );
-}
-
-/** `idle`: no cursor, for the attack word waiting while a defence word is typed. */
-function Word({ text, pos, idle = false }: { text: string; pos: number; idle?: boolean }) {
-  return (
-    <span class={s.word}>
-      {[...text].map((ch, i) => (
-        <span key={i} class={i < pos ? s.done : i === pos && !idle ? s.next : s.todo}>
-          {ch}
-        </span>
-      ))}
-    </span>
   );
 }
 

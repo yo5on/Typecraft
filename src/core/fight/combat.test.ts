@@ -373,3 +373,40 @@ describe('defence words', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('inline defence (no defence word source)', () => {
+  const threat = (s: FightState) => {
+    s = step(s, [{ fighter: 1, kind: 'attack', move: 'cross' }]);
+    while (!telegraphing(s.fighters[1])) s = step(s, []);
+    return s;
+  };
+  const words = ['punch', 'kick'];
+  const make = () => {
+    let i = 0;
+    return new TypingFighter(0, { attack: () => words[i++ % words.length]! });
+  };
+
+  it('defends with the rest of the word being typed, then moves on to the next word', () => {
+    const tf = make();
+    tf.key('p', 0);
+    tf.key('u', 0);
+    tf.update(threat(createFight()));
+    expect(tf.defense?.session.target).toBe('nch');
+    for (const ch of 'nch') tf.key(ch, 0);
+    expect(tf.defense).toBeNull();
+    expect(tf.attack.word).toBe('kick');
+  });
+
+  it('a threat that ends mid-defence keeps those letters on the attack word', () => {
+    const tf = make();
+    tf.key('p', 0);
+    let s = threat(createFight());
+    tf.update(s);
+    tf.key('u', 0);
+    while (telegraphing(s.fighters[1])) s = step(s, []);
+    tf.update(s);
+    expect(tf.defense).toBeNull();
+    expect(tf.attack.word).toBe('punch');
+    expect(tf.attack.session.pos).toBe(2);
+  });
+});
