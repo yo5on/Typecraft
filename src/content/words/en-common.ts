@@ -1,4 +1,4 @@
-// Common English words, compiled for Typix (original list, no third-party licence).
+// Common English words, compiled for Typecraft (original list, no third-party licence).
 // Includes enough home-row-only words (a s d f g h j k l) for a beginner's first sessions.
 // Kept free of slurs and profanity; check new additions by hand.
 

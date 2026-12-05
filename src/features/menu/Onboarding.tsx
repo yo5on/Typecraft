@@ -44,7 +44,7 @@ export function Onboarding() {
 
   return (
     <section class={s.onboarding} aria-labelledby="onboarding-title">
-      <p class={s.eyebrow}>Welcome to Typix</p>
+      <p class={s.eyebrow}>Welcome to Typecraft</p>
       <h1 id="onboarding-title" class={s.title}>
         How do you type today?
       </h1>

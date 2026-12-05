@@ -277,7 +277,7 @@ function DrillStep({ spec, lesson, focus, onDone, onExit, onRestart }: StepProps
       )}
       {deadKey && (
         <p class={s.warning} role="alert">
-          Your keyboard sent a "dead key", which usually means a US-International or non-US layout. Typix
+          Your keyboard sent a "dead key", which usually means a US-International or non-US layout. Typecraft
           expects a plain US layout, so quotes and some symbols may not register.
         </p>
       )}

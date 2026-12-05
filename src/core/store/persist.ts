@@ -5,6 +5,7 @@ import { isProgress, sanitizeSettings } from './validate';
 /** The subset of the Web Storage API we use, so tests can pass an in-memory store. */
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+// Storage keys keep the pre-rename name so saved progress survives the rename to Typecraft.
 export const PROGRESS_KEY = 'typix.progress';
 export const SETTINGS_KEY = 'typix.settings';
 /** A corrupt or unreadable save is copied here instead of being overwritten, so it can be recovered. */
