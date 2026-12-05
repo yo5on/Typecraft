@@ -4,7 +4,7 @@ import { MOVE_IDS, MOVES, moveForWord, phases, type MoveId } from './moves';
 import { BONES, dist, solveIK, solvePose, v } from './skeleton';
 import { DODGE, GUARD, REACTIONS, STANCE } from './moves';
 import { createFight, MAX_HP, step, type FightInput, type FightState } from './sim';
-import { TypingAttack, powerFor } from './typingAttack';
+import { FINISHER_SHARE, LETTER_MOVES, LETTER_POWER, TypingAttack, powerFor } from './typingAttack';
 
 type Script = Record<number, FightInput[]>;
 
@@ -192,33 +192,68 @@ describe('typing integration', () => {
     expect(moveForWord('anticipate')).toBe('roundhouse');
   });
 
-  it('every correct key raises the charge, typos never lower it, the last key releases', () => {
+  it('every correct letter throws a light strike and raises the charge; the last key releases the word', () => {
     const t = new TypingAttack('fight', 0);
     const charges: number[] = [];
-    let release: FightInput | undefined;
+    const releases: FightInput[] = [];
     for (const [i, key] of ['f', 'i', 'x', 'g', 'h', 'q', 't'].entries()) {
       for (const input of t.key(key, i * 100)) {
         if (input.kind === 'charge') charges.push(input.charge);
-        if (input.kind === 'release') release = input;
+        if (input.kind === 'release') releases.push(input);
       }
     }
     expect(charges).toEqual([0.2, 0.4, 0.6, 0.8]);
     expect(t.mistakes).toBe(2);
+    // Typos throw nothing; each of the 4 correct letters before the last throws a light strike, alternating hands.
+    const letters = releases.slice(0, -1);
+    expect(letters.map((r) => r.kind === 'release' && r.move)).toEqual(
+      [0, 1, 0, 1].map((i) => LETTER_MOVES[i]),
+    );
+    for (const r of letters) expect(r).toMatchObject({ light: true, power: LETTER_POWER });
+    const release = releases.at(-1);
     expect(release).toMatchObject({ kind: 'release', move: 'hook' });
-    expect(release?.kind === 'release' && release.power).toBeCloseTo(powerFor(5 / 7));
+    expect(release?.kind === 'release' && release.light).toBeFalsy();
+    expect(release?.kind === 'release' && release.power).toBeCloseTo(powerFor(5 / 7) * FINISHER_SHARE);
     expect(powerFor(1)).toBe(1);
     expect(powerFor(0)).toBeGreaterThanOrEqual(0.7);
   });
 
-  it('a typed word strikes with the charged move and accuracy-scaled damage', () => {
+  it('a typed word lands a flurry of letter hits, then its own move as the finisher', () => {
     let s = createFight();
     const t = new TypingAttack('hello', 0); // 5 letters → hook
     const keys = ['h', 'e', 'z', 'l', 'l', 'o'];
+    const hits: { move: MoveId; light: boolean; damage: number }[] = [];
+    const collect = () => {
+      for (const e of s.events) if (e.kind === 'hit') hits.push(e);
+    };
     for (const [i, key] of keys.entries()) {
       s = step(s, t.key(key, i * 120));
-      for (let k = 0; k < 6; k++) s = step(s);
+      collect();
+      for (let k = 0; k < 6; k++) {
+        s = step(s);
+        collect();
+      }
     }
-    for (let i = 0; i < 60; i++) s = step(s);
-    expect(s.fighters[1].hp).toBe(MAX_HP - Math.round(MOVES.hook.damage * powerFor(5 / 6)));
+    for (let i = 0; i < 60; i++) {
+      s = step(s);
+      collect();
+    }
+    const finisher = hits.filter((h) => !h.light);
+    expect(finisher.map((h) => h.move)).toEqual(['hook']);
+    expect(hits.filter((h) => h.light).length).toBeGreaterThanOrEqual(2);
+    // Letter hits never stun, so the target is only flinching until the finisher lands.
+    expect(s.fighters[1].hp).toBe(MAX_HP - hits.reduce((n, h) => n + h.damage, 0));
+  });
+
+  it('letter hits flinch without interrupting an attack the foe already threw', () => {
+    let s = step(createFight(), [{ fighter: 1, kind: 'attack', move: 'roundhouse' }]);
+    s = step(s, [{ fighter: 0, kind: 'release', move: 'jab', power: LETTER_POWER, light: true }]);
+    let flinched = false;
+    for (let i = 0; i < 12; i++) {
+      s = step(s);
+      if (s.events.some((e) => e.kind === 'hit' && e.attacker === 0 && e.light)) flinched = true;
+    }
+    expect(flinched).toBe(true);
+    expect(s.fighters[1].action.kind).toBe('attack');
   });
 });

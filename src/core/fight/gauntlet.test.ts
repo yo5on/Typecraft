@@ -19,6 +19,7 @@ describe('gauntlet', () => {
           dir: 1,
           combo: 1,
           counter: false,
+          light: false,
         },
         {
           kind: 'hit',
@@ -31,6 +32,7 @@ describe('gauntlet', () => {
           dir: -1,
           combo: 1,
           counter: false,
+          light: false,
         },
         { kind: 'block', fighter: 1, at, damage: 2, dir: 1 },
         { kind: 'ko', fighter: 1 },

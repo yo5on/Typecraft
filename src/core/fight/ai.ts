@@ -2,6 +2,7 @@ import { seededRng } from '../textgen/generate';
 import { weaponPower } from './gauntlet';
 import type { MoveId } from './moves';
 import { telegraphing, type FighterId, type FightInput, type FightState } from './sim';
+import { LETTER_MOVES, LETTER_POWER } from './typingAttack';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -74,6 +75,8 @@ export function scaleLevel(L: Level, tier: number): Level {
 
 const LIGHT: MoveId[] = ['jab', 'cross'];
 const HEAVY: MoveId[] = ['hook', 'frontKick', 'uppercut', 'roundhouse'];
+/** While charging, the AI throws a letter strike this often (ticks), like a typist hitting keys (~5 a second). */
+const LETTER_TICKS = 12;
 /** Gives up holding a guard against a charge that never comes after this long. */
 const PATIENCE = 150;
 
@@ -123,7 +126,9 @@ export class FightAi {
     const out: FightInput[] = [];
 
     // Defence: notice the threat, react after a delay, hold the guard while it lasts.
-    const threat = telegraphing(foe) && (foe.action.kind === 'attack' || (foe.prep?.charge ?? 0) >= 0.4);
+    const threat =
+      telegraphing(foe) &&
+      ((foe.action.kind === 'attack' && !foe.action.light) || (foe.prep?.charge ?? 0) >= 0.4);
     if (!threat) {
       this.seen = 0;
       this.defend = null;
@@ -137,7 +142,8 @@ export class FightAi {
     }
     if (this.defend && ++this.guarded > PATIENCE) this.defend = null;
     if (this.defend) {
-      const released = foe.action.kind === 'attack';
+      // Dodge the word's finisher, not the letter jabs before it.
+      const released = foe.action.kind === 'attack' && !foe.action.light;
       out.push({ fighter, kind: released && this.defend === 'dodge' ? 'dodge' : 'block' });
       return out;
     }
@@ -164,14 +170,22 @@ export class FightAi {
 
     if (this.plan) {
       const p = this.plan;
-      // Charging pauses while stunned, like a typist who keeps the word but can't throw it yet.
-      if (idle) p.t++;
+      // Charging pauses while stunned, like a typist who keeps the word but can't throw it yet. Its own letter
+      // strikes don't pause it: they are the word being typed.
+      if (idle || (me.action.kind === 'attack' && me.action.light)) p.t++;
+      const every = Math.round(LETTER_TICKS * (this.relaxed ? 1.8 : 1));
       if (p.t >= p.dur) {
         out.push({ fighter, kind: 'release', move: p.move, power: L.power });
         this.plan = null;
         const [lo, hi] = L.rest;
         this.rest = Math.round(lo + this.rng() * (hi - lo)) * (this.relaxed ? 1.6 : 1);
-      } else out.push({ fighter, kind: 'charge', move: p.move, charge: p.t / p.dur });
+      } else {
+        if (idle && p.dur > every && p.t > 0 && p.t % every === 0) {
+          const move = LETTER_MOVES[(p.t / every) % LETTER_MOVES.length]!;
+          out.push({ fighter, kind: 'release', move, power: LETTER_POWER * L.power, light: true });
+        }
+        out.push({ fighter, kind: 'charge', move: p.move, charge: p.t / p.dur });
+      }
     }
     return out;
   }

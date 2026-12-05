@@ -53,10 +53,10 @@ export class FightRenderer {
   tick(s: Readonly<FightState>) {
     for (const e of s.events) {
       if (e.kind === 'hit') {
-        this.trauma = Math.min(1, this.trauma + (e.heavy ? 0.6 : 0.32));
+        this.trauma = Math.min(1, this.trauma + (e.heavy ? 0.6 : e.light ? 0.12 : 0.32));
         if (e.heavy) this.punch = 1;
         this.flash[e.attacker === 0 ? 1 : 0] = 1;
-        const n = e.heavy ? 16 : 9;
+        const n = e.heavy ? 16 : e.light ? 4 : 9;
         for (let i = 0; i < n; i++) {
           const a = (this.rng() - 0.5) * 1.6;
           const speed = 2 + this.rng() * (e.heavy ? 7 : 4);
@@ -70,11 +70,19 @@ export class FightRenderer {
             e.zone,
           );
         }
-        this.add('ring', e.at, 0, 0, 12, e.heavy ? 0.55 : 0.32, e.zone);
+        this.add('ring', e.at, 0, 0, e.light ? 8 : 12, e.heavy ? 0.55 : e.light ? 0.18 : 0.32, e.zone);
         // Crossed streaks through the point of contact, along the blow.
         const tilt = (this.rng() - 0.5) * 0.8;
-        this.add('slash', e.at, e.dir * Math.cos(tilt), Math.sin(tilt), 9, e.heavy ? 1.1 : 0.6, e.zone);
-        if (e.heavy || e.combo >= 3)
+        this.add(
+          'slash',
+          e.at,
+          e.dir * Math.cos(tilt),
+          Math.sin(tilt),
+          e.light ? 6 : 9,
+          e.heavy ? 1.1 : e.light ? 0.35 : 0.6,
+          e.zone,
+        );
+        if (e.heavy || (!e.light && e.combo >= 3))
           this.add('slash', e.at, e.dir * Math.cos(tilt + 1.3), Math.sin(tilt + 1.3), 7, 0.5, e.zone);
         if (e.heavy || e.counter) {
           this.focusX = e.at.x;

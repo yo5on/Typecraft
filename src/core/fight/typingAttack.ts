@@ -34,10 +34,22 @@ export class TypingAttack {
       this.mistakes++;
       return [{ fighter, kind: 'typo' }];
     }
-    if (this.session.done) return [{ fighter, kind: 'release', move, power: powerFor(this.accuracy) }];
-    return [{ fighter, kind: 'charge', move, charge: this.session.pos / this.word.length }];
+    if (this.session.done)
+      return [{ fighter, kind: 'release', move, power: powerFor(this.accuracy) * FINISHER_SHARE }];
+    // Every correct letter throws a quick strike, alternating hands; the finished word lands its own move.
+    const flurry = LETTER_MOVES[(this.session.pos - 1) % LETTER_MOVES.length]!;
+    return [
+      { fighter, kind: 'release', move: flurry, power: LETTER_POWER, light: true },
+      { fighter, kind: 'charge', move, charge: this.session.pos / this.word.length },
+    ];
   }
 }
+
+/** Strikes thrown by single letters, in turn, and their share of the move's full damage. */
+export const LETTER_MOVES: readonly MoveId[] = ['jab', 'cross'];
+export const LETTER_POWER = 0.2;
+/** The finisher's share of its move's damage: the letters before it already dealt the rest. */
+export const FINISHER_SHARE = 0.35;
 
 /**
  * Everything one typing fighter does: an attack word always in progress, and a short defence word that takes
