@@ -50,6 +50,8 @@ export class TypingFighter {
   defense: { session: TypingSession; mistakes: number } | null = null;
   /** How this threat is being answered once the defence word is done. */
   private answer: 'block' | 'dodge' | null = null;
+  /** A defence word the threat ended before it was finished: it comes back for the next threat. */
+  private spare: string | null = null;
   /** For results: every key, wrong keys, and finished attack words. */
   keys = 0;
   mistakes = 0;
@@ -68,12 +70,18 @@ export class TypingFighter {
     const foe = s.fighters[this.fighter === 0 ? 1 : 0];
     const fighter = this.fighter;
     if (s.winner !== null || !telegraphing(foe)) {
+      if (this.defense) this.spare = this.defense.session.target;
       this.defense = null;
       this.answer = null;
       return [];
     }
-    if (!this.defense && !this.answer && me.action.kind !== 'ko')
-      this.defense = { session: new TypingSession(this.nextWord.defense(), 'stop'), mistakes: 0 };
+    if (!this.defense && !this.answer && me.action.kind !== 'ko') {
+      this.defense = {
+        session: new TypingSession(this.spare ?? this.nextWord.defense(), 'stop'),
+        mistakes: 0,
+      };
+      this.spare = null;
+    }
     if (!this.answer) return [];
     return [{ fighter, kind: this.answer === 'dodge' && foe.action.kind === 'attack' ? 'dodge' : 'block' }];
   }

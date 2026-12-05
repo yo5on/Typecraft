@@ -10,6 +10,7 @@ import {
   MAX_HP,
   QUEUE_MAX,
   step,
+  telegraphing,
   type FightEvent,
   type FightInput,
   type FightState,
@@ -350,4 +351,25 @@ describe('animation smoothness', () => {
     // Kicks retract at up to ~0.19 m per tick; elbow and knee flips (the bug this guards) were 0.4–0.74 m.
     expect(worst.d, JSON.stringify(worst)).toBeLessThan(0.22);
   }, 60_000);
+});
+
+describe('defence words', () => {
+  it('a threat that ends before the defence word is typed brings the same word back next time', () => {
+    let n = 0;
+    const tf = new TypingFighter(0, { attack: () => 'punch', defense: () => `word${n++}` });
+    const threat = (s: FightState) => {
+      s = step(s, [{ fighter: 1, kind: 'attack', move: 'cross' }]);
+      while (!telegraphing(s.fighters[1])) s = step(s, []);
+      return s;
+    };
+    let s = threat(createFight());
+    tf.update(s);
+    expect(tf.defense?.session.target).toBe('word0');
+    while (telegraphing(s.fighters[1]) || s.fighters[1].action.kind !== 'idle') s = step(s, []);
+    tf.update(s);
+    expect(tf.defense).toBeNull();
+    tf.update(threat(s));
+    expect(tf.defense?.session.target).toBe('word0');
+    expect(n).toBe(1);
+  });
 });

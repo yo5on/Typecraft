@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { navigate } from '../../app/router';
 import { settings } from '../../app/state';
 import { fightSentences } from '../../content/sentences/en-fight';
-import { enCommonWords } from '../../content/words/en-common';
 import { FightAi, type Difficulty } from '../../core/fight/ai';
 import { enemyHp, HEAL, NEXT_ENEMY_TICKS, pointsFor, tierFor, weaponFor } from '../../core/fight/gauntlet';
 import { MOVE_IDS, MOVES, type MoveId } from '../../core/fight/moves';
@@ -15,7 +14,7 @@ import {
   type FightInput,
   type FightState,
 } from '../../core/fight/sim';
-import { TypingFighter, wordPickers } from '../../core/fight/typingAttack';
+import { TypingFighter } from '../../core/fight/typingAttack';
 import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
@@ -57,8 +56,8 @@ interface Match {
   sim: FightState;
   renderer: FightRenderer;
   player: TypingFighter;
-  /** The sentence being typed; each word is one attack. */
-  line: { words: string[]; i: number };
+  /** The running text being typed; each word is one attack or defence. */
+  line: ReturnType<typeof sentencePickers>['line'];
   ai: FightAi | null;
   opts: { aiOn: boolean; level: Opponent; pace: Pace };
   maxCombo: number;
@@ -81,17 +80,27 @@ function makeAi(o: Match['opts'], seed: number, tier: number): FightAi | null {
     : null;
 }
 
-/** Attack words come from real sentences in order; defence words stay short common words. */
+/** Words shown before / after the next word in the running text. */
+const BEHIND = 4;
+const AHEAD = 14;
+
+/**
+ * One endless running text made of real sentences. Attack and defence words are both taken from it in order,
+ * so typing never switches to another sentence or a separate word.
+ */
 function sentencePickers(rng: () => number) {
-  const line = { words: [] as string[], i: 0 };
-  const attack = () => {
-    if (++line.i >= line.words.length) {
-      line.words = fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' ');
-      line.i = 0;
-    }
-    return line.words[line.i]!;
+  const line = { words: [] as string[], next: 0, attackAt: 0, defenseAt: 0 };
+  // shortcut: the text only grows (a few KB per long run), trim it if runs ever last for hours.
+  const take = () => {
+    while (line.words.length <= line.next + AHEAD)
+      line.words.push(...fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' '));
+    return line.next++;
   };
-  return { line, attack, defense: wordPickers(enCommonWords, rng).defense };
+  return {
+    line,
+    attack: () => line.words[(line.attackAt = take())]!,
+    defense: () => line.words[(line.defenseAt = take())]!,
+  };
 }
 
 function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
@@ -370,32 +379,36 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
               <span class={s.meta}>Typing is off</span>
             ) : over ? (
               <span class={s.meta}>Fight over</span>
-            ) : defense ? (
-              <>
-                <span class={s.tag}>Defend</span>
-                <Word text={defense.session.target} pos={defense.session.pos} />
-                <span class={s.meta}>
-                  Type it before the strike lands · clean = dodge and counter · with a typo = block
-                </span>
-              </>
             ) : (
               <>
-                <span class={s.tag}>{hud.counterReady ? 'Counter ready' : 'Attack'}</span>
+                <span class={s.tag}>
+                  {defense ? 'Defend' : hud.counterReady ? 'Counter ready' : 'Attack'}
+                </span>
                 <span class={s.word}>
-                  {match.current.line.words.map((w, wi) => (
-                    <span key={wi}>
-                      {wi > 0 && ' '}
-                      {wi === match.current.line.i ? (
-                        <Word text={a.word} pos={a.session.pos} />
-                      ) : (
-                        <span class={wi < match.current.line.i ? s.done : s.todo}>{w}</span>
-                      )}
-                    </span>
-                  ))}
+                  {(() => {
+                    const l = match.current.line;
+                    const from = Math.max(0, l.next - BEHIND);
+                    return l.words.slice(from, l.next + AHEAD).map((w, k) => {
+                      const wi = from + k;
+                      return (
+                        <span key={wi}>
+                          {k > 0 && ' '}
+                          {defense && wi === l.defenseAt ? (
+                            <Word text={defense.session.target} pos={defense.session.pos} />
+                          ) : wi === l.attackAt ? (
+                            <Word text={a.word} pos={a.session.pos} idle={!!defense} />
+                          ) : (
+                            <span class={wi < l.next ? s.done : s.todo}>{w}</span>
+                          )}
+                        </span>
+                      );
+                    });
+                  })()}
                 </span>
                 <span class={s.meta}>
-                  {MOVES[a.move].name} · charge {Math.round((a.session.pos / a.word.length) * 100)}% ·
-                  accuracy {Math.round(player.accuracy * 100)}%
+                  {defense
+                    ? 'Type the next word before the strike lands · clean = dodge and counter · with a typo = block'
+                    : `${MOVES[a.move].name} · charge ${Math.round((a.session.pos / a.word.length) * 100)}% · accuracy ${Math.round(player.accuracy * 100)}%`}
                 </span>
               </>
             )}
@@ -573,11 +586,12 @@ function sameHud(a: Hud, b: Hud) {
   );
 }
 
-function Word({ text, pos }: { text: string; pos: number }) {
+/** `idle`: no cursor, for the attack word waiting while a defence word is typed. */
+function Word({ text, pos, idle = false }: { text: string; pos: number; idle?: boolean }) {
   return (
     <span class={s.word}>
       {[...text].map((ch, i) => (
-        <span key={i} class={i < pos ? s.done : i === pos ? s.next : s.todo}>
+        <span key={i} class={i < pos ? s.done : i === pos && !idle ? s.next : s.todo}>
           {ch}
         </span>
       ))}
