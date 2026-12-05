@@ -101,7 +101,7 @@ const STEEL = '#d9e2ec';
 const STEEL_EDGE = '#8a97a6';
 
 /**
- * Weapon angle above the forward horizontal, in radians: raised at rest, swung down to forward while attacking.
+ * Weapon angle above the forward horizontal, in radians: raised at rest, swung down to forward on a strike.
  * Set from the facing, not the forearm, so the weapon reads as a held object and always leans toward the foe.
  */
 const GRIP: Record<Weapon, { rest: number; attack: number }> = {
@@ -115,7 +115,7 @@ const GRIP: Record<Weapon, { rest: number; attack: number }> = {
 function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView, weapon: Weapon) {
   const hand = f.joints.handF;
   const g = GRIP[weapon];
-  const a = f.action === 'attack' ? g.attack : g.rest;
+  const a = Math.min(1.5, g.rest + (g.attack - g.rest) * (f.swing ?? 0));
   const ux = Math.cos(a) * f.facing;
   const uy = Math.sin(a);
   // Edge side: perpendicular, toward the opponent.

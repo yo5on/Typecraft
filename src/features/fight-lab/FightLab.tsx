@@ -22,7 +22,7 @@ import {
   type FightInput,
   type FightState,
 } from '../../core/fight/sim';
-import { TypingFighter } from '../../core/fight/typingAttack';
+import { DEFENSE_CHARS, TypingFighter } from '../../core/fight/typingAttack';
 import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
@@ -407,7 +407,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
                 })()}
                 <span class={s.meta}>
                   {defense
-                    ? 'Finish this word before the strike lands · clean = dodge and counter · with a typo = block'
+                    ? `Type the next ${DEFENSE_CHARS} letters before the strike lands · clean = dodge and counter · with a typo = block`
                     : `${MOVES[a.move].name} · charge ${Math.round((a.session.pos / a.word.length) * 100)}% · accuracy ${Math.round(player.accuracy * 100)}%`}
                 </span>
               </>

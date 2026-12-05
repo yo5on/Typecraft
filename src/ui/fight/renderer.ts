@@ -1,7 +1,8 @@
 import { hurtboxes } from '../../core/fight/collision';
 import type { Weapon } from '../../core/fight/gauntlet';
+import { MOVES, phases } from '../../core/fight/moves';
 import { BONE_LIST, JOINTS, lerpV, type Joints, type Vec } from '../../core/fight/skeleton';
-import { attackInfo, type FighterId, type FightState } from '../../core/fight/sim';
+import { attackInfo, type FighterId, type FighterState, type FightState } from '../../core/fight/sim';
 import { seededRng } from '../../core/textgen/generate';
 import { FIGHTER_COLORS, toScreen, type Camera, type FighterView, type Particle, type Skin } from './skin';
 import { asciiSkin } from './skins/ascii';
@@ -37,6 +38,8 @@ export class FightRenderer {
   private particles: Particle[] = [];
   private camX = 0;
   private rng = seededRng(7);
+  /** Eased weapon swing per fighter: 0 at rest, below 0 drawn back, 1 swung through. */
+  private swing: Record<FighterId, number> = { 0: 0, 1: 0 };
 
   /** Call once per sim tick, after `step`. Effects advance with the sim, so pause and frame-step freeze them too. */
   tick(s: Readonly<FightState>) {
@@ -97,6 +100,7 @@ export class FightRenderer {
         }
       }
       if (frozen) continue;
+      this.swing[f.id] += (swingTarget(f) - this.swing[f.id]) * 0.35;
       const info = attackInfo(f);
       const trail = this.trails[f.id];
       if (info?.striking) trail.push({ ...f.joints[info.limb] });
@@ -163,6 +167,7 @@ export class FightRenderer {
         flash: this.flash[f.id] * o.flash,
         color: o.colors?.[f.id] ?? FIGHTER_COLORS[f.id],
         tick: t,
+        swing: this.swing[f.id],
         // A knocked-out fighter drops it.
         weapon: f.ragdoll ? undefined : (o.weapons?.[f.id] ?? undefined),
       };
@@ -177,6 +182,19 @@ export class FightRenderer {
     }
     ctx.restore();
   }
+}
+
+/**
+ * Where the weapon should be in a lead-hand attack: drawn back through the windup, swung through on the strike,
+ * eased back over the recovery. Kicks and rear-hand moves leave it at rest.
+ */
+function swingTarget(f: Readonly<FighterState>): number {
+  const a = f.action;
+  if (a.kind !== 'attack' || MOVES[a.move].limb !== 'handF') return 0;
+  const ph = phases(MOVES[a.move]);
+  if (a.t < ph.strikeAt) return -0.35 * (a.t / Math.max(1, ph.strikeAt));
+  if (a.t < ph.recoverAt) return 1;
+  return 1 - (a.t - ph.recoverAt) / Math.max(1, ph.end - ph.recoverAt);
 }
 
 function interpolate(a: Joints, b: Joints, t: number): Joints {

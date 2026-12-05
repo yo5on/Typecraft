@@ -47,6 +47,8 @@ export interface FighterView {
   tick: number;
   /** Held in the lead hand (gauntlet enemies at higher tiers). */
   weapon?: Weapon;
+  /** Eased weapon swing: 0 at rest, below 0 drawn back, 1 swung through (the renderer smooths it). */
+  swing?: number;
 }
 
 export interface Particle {

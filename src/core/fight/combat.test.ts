@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fightSentences } from '../../content/sentences/en-fight';
 import { enCommonWords } from '../../content/words/en-common';
 import { seededRng } from '../textgen/generate';
 import { FightAi, type Difficulty } from './ai';
@@ -324,8 +325,19 @@ describe('ragdoll stability', () => {
 describe('animation smoothness', () => {
   it('outside strikes, hit snaps and knockouts, no joint jumps between ticks', () => {
     let worst = { d: 0, joint: '', action: '' };
-    for (const seed of [1, 2, 3]) {
-      const words = wordPickers(enCommonWords, seededRng(seed));
+    // Separate defence words, and the shipped setup: sentence words with their space, inline defence.
+    for (const [seed, inline] of [1, 2, 3].flatMap(
+      (x) =>
+        [
+          [x, false],
+          [x, true],
+        ] as const,
+    )) {
+      let wi = seed * 5;
+      const sentenceWords = fightSentences.join(' ').split(' ');
+      const words = inline
+        ? { attack: () => sentenceWords[wi++ % sentenceWords.length]! + ' ' }
+        : wordPickers(enCommonWords, seededRng(seed));
       const tf = new TypingFighter(0, words);
       const player = typist(tf, seed, 180, 300, 0.05);
       const ai = new FightAi(1, 'hard', seed);
@@ -380,21 +392,33 @@ describe('inline defence (no defence word source)', () => {
     while (!telegraphing(s.fighters[1])) s = step(s, []);
     return s;
   };
-  const words = ['punch', 'kick'];
+  const words = ['punches ', 'kick '];
   const make = () => {
     let i = 0;
     return new TypingFighter(0, { attack: () => words[i++ % words.length]! });
   };
 
-  it('defends with the rest of the word being typed, then moves on to the next word', () => {
+  it('defends with the next few letters, drops the coil, and those letters carry on into the word', () => {
     const tf = make();
     tf.key('p', 0);
     tf.key('u', 0);
-    tf.update(threat(createFight()));
+    const opened = tf.update(threat(createFight()));
     expect(tf.defense?.session.target).toBe('nch');
+    expect(opened).toContainEqual({ fighter: 0, kind: 'cancel' });
     for (const ch of 'nch') tf.key(ch, 0);
     expect(tf.defense).toBeNull();
-    expect(tf.attack.word).toBe('kick');
+    expect(tf.attack.word).toBe('punches ');
+    expect(tf.attack.session.pos).toBe(5);
+  });
+
+  it('a defence that finishes the word releases it as an attack', () => {
+    const tf = make();
+    for (const ch of 'punch') tf.key(ch, 0);
+    tf.update(threat(createFight()));
+    expect(tf.defense?.session.target).toBe('es ');
+    const out = [...'es '].flatMap((ch) => tf.key(ch, 0));
+    expect(out.map((i) => i.kind)).toEqual(['block', 'release']);
+    expect(tf.attack.word).toBe('kick ');
   });
 
   it('a threat that ends mid-defence keeps those letters on the attack word', () => {
@@ -406,7 +430,7 @@ describe('inline defence (no defence word source)', () => {
     while (telegraphing(s.fighters[1])) s = step(s, []);
     tf.update(s);
     expect(tf.defense).toBeNull();
-    expect(tf.attack.word).toBe('punch');
+    expect(tf.attack.word).toBe('punches ');
     expect(tf.attack.session.pos).toBe(2);
   });
 });

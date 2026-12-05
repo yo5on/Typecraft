@@ -45,6 +45,9 @@ export class TypingAttack {
  * Finishing the defence word raises the guard and holds it until the threat is over; finishing it without a
  * typo also slips the attack with a dodge at the moment it is thrown, which opens a counter window.
  */
+/** Inline defence: how many letters of the text ahead answer a threat. Short, so it can beat the strike. */
+export const DEFENSE_CHARS = 3;
+
 export class TypingFighter {
   attack: TypingAttack;
   /** `from`: in inline mode, where in the attack word the defence starts (0 otherwise). */
@@ -60,7 +63,10 @@ export class TypingFighter {
 
   constructor(
     readonly fighter: FighterId,
-    /** Without `defense`, defence is inline: the rest of the word being typed becomes the defence word. */
+    /**
+     * Without `defense`, defence is inline: the next DEFENSE_CHARS letters of the word being typed are the
+     * defence, and they still count toward that word, so the text reads straight through.
+     */
     private readonly nextWord: { attack: () => string; defense?: () => string },
   ) {
     this.attack = new TypingAttack(nextWord.attack(), fighter);
@@ -75,28 +81,32 @@ export class TypingFighter {
       const d = this.defense;
       const out: FightInput[] = [];
       if (d && this.nextWord.defense) this.spare = d.session.target;
-      // Inline: letters typed for an unfinished defence count toward the attack word, so the cursor stays put.
-      else if (d)
-        for (const ch of d.session.target.slice(0, d.session.pos)) out.push(...this.attack.key(ch, 0));
+      else if (d) out.push(...this.absorb(d.session.target.slice(0, d.session.pos)));
       this.defense = null;
       this.answer = null;
-      return out.slice(-1);
+      return out;
     }
+    const out: FightInput[] = [];
     if (!this.defense && !this.answer && me.action.kind !== 'ko') {
       const a = this.attack;
       const inline = !this.nextWord.defense;
       this.defense = {
         session: new TypingSession(
-          inline ? a.word.slice(a.session.pos) : (this.spare ?? this.nextWord.defense!()),
+          inline
+            ? a.word.slice(a.session.pos, a.session.pos + DEFENSE_CHARS)
+            : (this.spare ?? this.nextWord.defense!()),
           'stop',
         ),
         mistakes: 0,
         from: inline ? a.session.pos : 0,
       };
       this.spare = null;
+      // Drop the half-typed coil: the body turns to face the threat instead of holding a stale windup.
+      if (inline) out.push({ fighter, kind: 'cancel' });
     }
-    if (!this.answer) return [];
-    return [{ fighter, kind: this.answer === 'dodge' && foe.action.kind === 'attack' ? 'dodge' : 'block' }];
+    if (!this.answer) return out;
+    out.push({ fighter, kind: this.answer === 'dodge' && foe.action.kind === 'attack' ? 'dodge' : 'block' });
+    return out;
   }
 
   key(key: string, t: number): FightInput[] {
@@ -113,9 +123,10 @@ export class TypingFighter {
       if (!d.session.done) return [];
       this.answer = d.mistakes === 0 ? 'dodge' : 'block';
       this.defense = null;
-      // Inline: the word was spent on defence, so the attack moves on to the next one.
-      if (!this.nextWord.defense) this.attack = new TypingAttack(this.nextWord.attack(), this.fighter);
-      return [{ fighter: this.fighter, kind: 'block' }];
+      const out: FightInput[] = [{ fighter: this.fighter, kind: 'block' }];
+      // Inline: the defence letters are part of the word, so they carry on into the attack (maybe a counter).
+      if (!this.nextWord.defense) out.push(...this.absorb(d.session.target));
+      return out;
     }
     const a = this.attack;
     const before = a.mistakes;
@@ -127,6 +138,21 @@ export class TypingFighter {
       this.attack = new TypingAttack(this.nextWord.attack(), this.fighter);
     }
     return out;
+  }
+
+  /** Inline: replays letters typed as defence onto the attack word; only the latest charge or release matters. */
+  private absorb(letters: string): FightInput[] {
+    let last: FightInput[] = [];
+    for (const ch of letters) {
+      last = this.attack.key(ch, 0);
+      if (this.attack.session.done) {
+        this.words++;
+        const released = last;
+        this.attack = new TypingAttack(this.nextWord.attack(), this.fighter);
+        return released;
+      }
+    }
+    return last;
   }
 
   get accuracy() {
