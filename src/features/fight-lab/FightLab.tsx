@@ -235,7 +235,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       if (m.ai) inputs.push(...m.ai.think(m.sim));
       m.sim = step(m.sim, inputs);
       m.renderer.tick(m.sim);
-      sfx.current.play(m.sim.events, settings.value.sfx);
+      sfx.current.play(m.sim, settings.value.sfx, { 1: m.ai ? weaponFor(m.tier) : null });
       if (live.current.slowmo > 0) live.current.slowmo--;
       if (m.sim.events.some((e) => e.kind === 'ko')) live.current.slowmo = KO_SLOWMO_TICKS;
       m.elapsed++;
