@@ -242,8 +242,9 @@ export const DODGE = pose({
 /** The move a typed word releases: longer words unlock heavier attacks. */
 export function moveForWord(word: string): MoveId {
   let best: MoveId = 'jab';
+  const n = word.trimEnd().length; // a typed trailing space is not a letter
   for (const id of MOVE_IDS)
-    if (word.length >= MOVES[id].minLetters && MOVES[id].minLetters >= MOVES[best].minLetters) best = id;
+    if (n >= MOVES[id].minLetters && MOVES[id].minLetters >= MOVES[best].minLetters) best = id;
   return best;
 }
 

@@ -3,7 +3,15 @@ import { navigate } from '../../app/router';
 import { settings } from '../../app/state';
 import { fightSentences } from '../../content/sentences/en-fight';
 import { FightAi, type Difficulty } from '../../core/fight/ai';
-import { enemyHp, HEAL, NEXT_ENEMY_TICKS, pointsFor, tierFor, weaponFor } from '../../core/fight/gauntlet';
+import {
+  enemyHp,
+  HEAL,
+  NEXT_ENEMY_TICKS,
+  pointsFor,
+  tierFor,
+  WEAPON_NAMES,
+  weaponFor,
+} from '../../core/fight/gauntlet';
 import { MOVE_IDS, MOVES, type MoveId } from '../../core/fight/moves';
 import {
   createFight,
@@ -97,7 +105,8 @@ function sentencePickers(rng: () => number) {
     line.attackAt++;
     while (line.words.length <= line.attackAt + KEEP)
       line.words.push(...fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' '));
-    return line.words[line.attackAt]!;
+    // The space after a word is typed too, like Free Practice: finishing it releases the attack.
+    return line.words[line.attackAt]! + ' ';
   };
   return { line, attack };
 }
@@ -141,7 +150,7 @@ function nextEnemy(m: Match) {
   const armed = weaponFor(tier) !== weaponFor(m.tier) ? weaponFor(tier) : null;
   m.callout = {
     text: armed
-      ? `Enemy ${m.kos + 1} has a ${armed === 'sword' ? 'sword' : 'staff'}!`
+      ? `Enemy ${m.kos + 1} has a${armed === 'axe' ? 'n' : ''} ${WEAPON_NAMES[armed]}!`
       : tier > m.tier
         ? `Enemy ${m.kos + 1} · Stronger!`
         : `Enemy ${m.kos + 1}`,

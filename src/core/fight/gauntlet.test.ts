@@ -43,8 +43,16 @@ describe('gauntlet', () => {
     expect([0, 99, 100, 250].map(tierFor)).toEqual([0, 0, 1, 2]);
     expect(enemyHp(0)).toBe(MAX_HP);
     expect(enemyHp(3)).toBeGreaterThan(enemyHp(1));
-    expect([0, 1, 2, 3, 4, 9].map(weaponFor)).toEqual([null, null, 'stick', 'stick', 'sword', 'sword']);
-    expect(weaponPower(4)).toBeGreaterThan(weaponPower(2));
+    expect([0, 1, 2, 3, 4, 5, 9].map(weaponFor)).toEqual([
+      null,
+      null,
+      'stick',
+      'axe',
+      'sword',
+      'spear',
+      'spear',
+    ]);
+    for (let t = 2; t < 5; t++) expect(weaponPower(t + 1)).toBeGreaterThan(weaponPower(t));
     const base = AI_LEVELS.normal;
     const t5 = scaleLevel(base, 5);
     expect(t5.power).toBeGreaterThan(base.power);

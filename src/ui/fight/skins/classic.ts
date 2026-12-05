@@ -1,5 +1,6 @@
+import type { Weapon } from '../../../core/fight/gauntlet';
 import { BONES } from '../../../core/fight/skeleton';
-import { DRAW_ORDER, FIGHTER_COLORS, toScreen, type Skin } from '../skin';
+import { DRAW_ORDER, FIGHTER_COLORS, toScreen, type Camera, type FighterView, type Skin } from '../skin';
 
 /** Clean white-on-dark stick figures with round joints. */
 export const classicSkin: Skin = {
@@ -48,20 +49,7 @@ export const classicSkin: Skin = {
     ctx.beginPath();
     ctx.arc(h.x, h.y, BONES.headR * cam.scale, 0, Math.PI * 2);
     ctx.fill();
-    // Gauntlet weapon: a plain line along the lead forearm.
-    if (f.weapon) {
-      const { handF: hand, elbowF: elbow } = f.joints;
-      const d = Math.hypot(hand.x - elbow.x, hand.y - elbow.y) || 1;
-      const at = (k: number) =>
-        toScreen(cam, { x: hand.x + ((hand.x - elbow.x) / d) * k, y: hand.y + ((hand.y - elbow.y) / d) * k });
-      const [from, to] = f.weapon === 'sword' ? [at(0.05), at(0.75)] : [at(-0.25), at(0.6)];
-      ctx.strokeStyle = f.flash > 0.5 ? '#ffffff' : f.weapon === 'sword' ? '#d9e2ec' : '#8b5a2b';
-      ctx.lineWidth = w * 0.6;
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-    }
+    if (f.weapon) drawWeapon(ctx, cam, f, f.weapon);
   },
 
   trail(ctx, cam, points, fighter) {
@@ -107,3 +95,104 @@ export const classicSkin: Skin = {
     ctx.globalAlpha = 1;
   },
 };
+
+const WOOD = '#8b5a2b';
+const STEEL = '#d9e2ec';
+const STEEL_EDGE = '#8a97a6';
+
+/**
+ * Weapon angle above the forward horizontal, in radians: raised at rest, swung down to forward while attacking.
+ * Set from the facing, not the forearm, so the weapon reads as a held object and always leans toward the foe.
+ */
+const GRIP: Record<Weapon, { rest: number; attack: number }> = {
+  stick: { rest: 0.35, attack: 0.05 },
+  axe: { rest: 1.3, attack: 0.2 },
+  sword: { rest: 1.05, attack: 0.1 },
+  spear: { rest: 0.12, attack: 0 },
+};
+
+/** Draws a weapon in the lead fist, in world units (metres) along its own axis. */
+function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView, weapon: Weapon) {
+  const hand = f.joints.handF;
+  const g = GRIP[weapon];
+  const a = f.action === 'attack' ? g.attack : g.rest;
+  const ux = Math.cos(a) * f.facing;
+  const uy = Math.sin(a);
+  // Edge side: perpendicular, toward the opponent.
+  const nx = uy * f.facing;
+  const ny = -ux * f.facing;
+  /** Point k metres along the weapon from the fist, and j metres to its edge side. */
+  const P = (k: number, j = 0) => toScreen(cam, { x: hand.x + ux * k + nx * j, y: hand.y + uy * k + ny * j });
+  const flash = f.flash > 0.5;
+  const px = cam.scale;
+
+  const line = (k0: number, k1: number, width: number, color: string) => {
+    const p = P(k0);
+    const q = P(k1);
+    ctx.strokeStyle = flash ? '#ffffff' : color;
+    ctx.lineWidth = width * px;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  };
+  const shape = (pts: { x: number; y: number }[], fill: string, edge: string) => {
+    ctx.fillStyle = flash ? '#ffffff' : fill;
+    ctx.strokeStyle = flash ? '#ffffff' : edge;
+    ctx.lineWidth = Math.max(1, 0.008 * px);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  if (weapon === 'sword') {
+    line(-0.12, 0.02, 0.035, '#5a3a1e'); // hilt
+    line(-0.13, -0.13, 0.05, '#c9a227'); // pommel
+    const gl = P(0.04, -0.09);
+    const gr = P(0.04, 0.09);
+    ctx.strokeStyle = flash ? '#ffffff' : '#c9a227';
+    ctx.lineWidth = 0.025 * px;
+    ctx.beginPath();
+    ctx.moveTo(gl.x, gl.y);
+    ctx.lineTo(gr.x, gr.y);
+    ctx.stroke(); // cross guard
+    shape([P(0.05, -0.025), P(0.7, -0.022), P(0.8, 0), P(0.7, 0.022), P(0.05, 0.025)], STEEL, STEEL_EDGE);
+  } else if (weapon === 'axe') {
+    line(-0.12, 0.62, 0.035, WOOD);
+    // Head: a flared blade off the handle near its top, curved cutting edge toward the opponent.
+    const top = P(0.6, 0.02);
+    const bot = P(0.44, 0.02);
+    const edgeTop = P(0.68, 0.2);
+    const edgeBot = P(0.36, 0.2);
+    const bulge = P(0.52, 0.26);
+    ctx.fillStyle = flash ? '#ffffff' : STEEL;
+    ctx.strokeStyle = flash ? '#ffffff' : STEEL_EDGE;
+    ctx.lineWidth = Math.max(1, 0.008 * px);
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(edgeTop.x, edgeTop.y);
+    ctx.quadraticCurveTo(bulge.x, bulge.y, edgeBot.x, edgeBot.y);
+    ctx.lineTo(bot.x, bot.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    shape([P(0.47, -0.02), P(0.57, -0.02), P(0.55, -0.07), P(0.49, -0.07)], STEEL_EDGE, STEEL_EDGE); // back spike
+  } else if (weapon === 'stick') {
+    line(-0.55, 0.6, 0.03, WOOD);
+    line(-0.58, -0.5, 0.04, '#6b4420'); // bound ends
+    line(0.55, 0.63, 0.04, '#6b4420');
+  } else {
+    line(-0.45, 0.9, 0.028, WOOD);
+    line(0.86, 0.9, 0.04, '#6b4420'); // binding under the head
+    shape([P(0.9, -0.035), P(1.0, -0.04), P(1.12, 0), P(1.0, 0.04), P(0.9, 0.035)], STEEL, STEEL_EDGE);
+  }
+  // Fist over the grip, so the hand clearly holds the weapon.
+  const h = toScreen(cam, hand);
+  ctx.fillStyle = flash ? '#ffffff' : f.color;
+  ctx.beginPath();
+  ctx.arc(h.x, h.y, 0.045 * px, 0, Math.PI * 2);
+  ctx.fill();
+}

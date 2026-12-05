@@ -11,12 +11,19 @@ export const HEAL = 20;
 /** Ticks between an enemy's knockout and the next one walking in. */
 export const NEXT_ENEMY_TICKS = 120;
 
-export type Weapon = 'stick' | 'sword';
-/** Stronger enemies come armed: a staff from tier 2, a sword from tier 4. */
-export const weaponFor = (tier: number): Weapon | null => (tier >= 4 ? 'sword' : tier >= 2 ? 'stick' : null);
+export type Weapon = 'stick' | 'axe' | 'sword' | 'spear';
+export const WEAPON_NAMES: Record<Weapon, string> = {
+  stick: 'staff',
+  axe: 'axe',
+  sword: 'sword',
+  spear: 'spear',
+};
+/** Stronger enemies come armed: a staff from tier 2, then an axe, a sword, and a spear from tier 5. */
+export const weaponFor = (tier: number): Weapon | null =>
+  tier >= 5 ? 'spear' : tier >= 4 ? 'sword' : tier >= 3 ? 'axe' : tier >= 2 ? 'stick' : null;
 /** Extra hitting power a weapon gives. */
 export const weaponPower = (tier: number) =>
-  ({ sword: 1.25, stick: 1.12, none: 1 })[weaponFor(tier) ?? 'none'];
+  ({ spear: 1.3, sword: 1.25, axe: 1.2, stick: 1.12, none: 1 })[weaponFor(tier) ?? 'none'];
 
 export const tierFor = (score: number) => Math.floor(score / POINTS_PER_TIER);
 export const enemyHp = (tier: number) => MAX_HP + 15 * Math.min(tier, 10);
