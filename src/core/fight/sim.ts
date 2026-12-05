@@ -58,6 +58,8 @@ const COUNTER_BONUS = 1.5;
 /** Each hit in a combo adds this much damage, up to COMBO_CAP hits. */
 const COMBO_STEP = 0.04;
 const COMBO_CAP = 5;
+/** Extra step-in, metres, for an attack started while the foe is in hitstun. */
+const CHASE = 0.08;
 /** Attacks typed while busy wait here; extras beyond this are dropped. */
 export const QUEUE_MAX = 3;
 
@@ -262,7 +264,9 @@ function queueAttack(s: FightState, f: FighterState, move: MoveId, power: number
 function startAttack(s: FightState, f: FighterState, move: MoveId, power: number, skipWindup: boolean) {
   // Step in further if knocked out of range, so an attack typed from too far away still lands.
   const o = s.fighters[f.id === 0 ? 1 : 0];
-  const lunge = MOVES[move].lunge + Math.max(0, Math.min(0.8, Math.abs(o.x - f.x) - GAP));
+  // A foe still reeling from the last hit leans away, so a chained strike steps in after them.
+  const chase = o.action.kind === 'hitstun' ? CHASE : 0;
+  const lunge = MOVES[move].lunge + chase + Math.max(0, Math.min(0.8, Math.abs(o.x - f.x) - GAP));
   const counter = f.counter > 0;
   f.counter = 0;
   f.action = {
@@ -296,7 +300,8 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
     if (a.t > ph.strikeAt && a.t <= ph.holdAt) f.x += (f.facing * a.lunge) / m.strikeTicks;
     [target, follow] = attackPose(m, a.t, idle);
     if (a.t >= ph.end) endAttack(f);
-    else if (a.t >= ph.cancelAt && f.queue.length) endAttack(f);
+    // A landed hit can be cancelled straight out of the hold, so typed combos chain like a string.
+    else if (f.queue.length && a.t >= (a.hit && f.combo > 0 ? ph.recoverAt : ph.cancelAt)) endAttack(f);
   } else if (a.kind === 'hitstun') {
     a.t++;
     // Snap into the reaction in 3 ticks, then ease out of it.
@@ -528,7 +533,8 @@ function resolveHits(s: FightState) {
     o.vx = f.facing * m.knockback.x * power;
     // Being hit interrupts a guard or dodge, and drops anything queued.
     o.queue = [];
-    s.hitstop = Math.max(s.hitstop, m.hitstop + (counter ? 3 : 0));
+    // Longer strings hit harder on screen: a little extra freeze every second hit.
+    s.hitstop = Math.max(s.hitstop, m.hitstop + (counter ? 3 : 0) + Math.min(3, Math.floor(f.combo / 2)));
     s.events.push({
       kind: 'hit',
       attacker: f.id,

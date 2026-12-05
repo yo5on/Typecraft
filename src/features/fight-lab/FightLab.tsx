@@ -27,6 +27,7 @@ import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
 import { FightRenderer, SKINS } from '../../ui/fight/renderer';
+import { FightSfx } from '../../ui/fight/sfx';
 import { TypingText } from '../../ui/typing/TypingText';
 import { useTypingKeys } from '../../ui/typing/useTypingKeys';
 import s from './FightLab.module.css';
@@ -41,6 +42,9 @@ const NO_MISSES: ReadonlySet<number> = new Set();
 
 /** Fighters start apart and walk in. */
 const START_GAP = 2.6;
+/** Ticks of slow motion after a knockout, and how slow. */
+const KO_SLOWMO_TICKS = 45;
+const KO_SLOWMO = 0.3;
 /** Ticks a callout ("Counter!", "3 hit combo") stays up. */
 const CALLOUT_TICKS = 50;
 
@@ -169,6 +173,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rematchRef = useRef<HTMLButtonElement>(null);
   const queue = useRef<FightInput[]>([]);
+  const sfx = useRef(new FightSfx());
 
   const [aiOn, setAiOn] = useState(true);
   const [level, setLevel] = useState<Opponent>('normal');
@@ -188,7 +193,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   const [, rerender] = useState(0);
 
   // Everything the frame loop reads lives in one ref so the loop never restarts.
-  const live = useRef({ speed, paused, skinId, skeleton, hitboxes, typing, steps: 0 });
+  const live = useRef({ speed, paused, skinId, skeleton, hitboxes, typing, steps: 0, slowmo: 0 });
   live.current = { ...live.current, speed, paused, skinId, skeleton, hitboxes, typing };
 
   // The lab swaps the opponent mid-fight. The real Fight restarts, so an attack already under way can't land in Practice.
@@ -230,6 +235,9 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       if (m.ai) inputs.push(...m.ai.think(m.sim));
       m.sim = step(m.sim, inputs);
       m.renderer.tick(m.sim);
+      sfx.current.play(m.sim.events, settings.value.sfx);
+      if (live.current.slowmo > 0) live.current.slowmo--;
+      if (m.sim.events.some((e) => e.kind === 'ko')) live.current.slowmo = KO_SLOWMO_TICKS;
       m.elapsed++;
       if (!playerDown(m.sim)) m.score += pointsFor(m.sim.events);
       if (m.sim.winner === 0 && m.nextAt === null) {
@@ -259,7 +267,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       // Clamp, so returning to a hidden tab doesn't replay seconds of fight at once.
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!l.paused) acc += dt * l.speed;
+      if (!l.paused) acc += dt * l.speed * (l.slowmo > 0 ? KO_SLOWMO : 1);
       for (; l.steps > 0; l.steps--) tick();
       while (acc >= TICK) {
         tick();
@@ -289,9 +297,15 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       }
     };
     raf = requestAnimationFrame(frame);
+    // Audio may only start after a user gesture.
+    const unlock = () => sfx.current.unlock();
+    addEventListener('keydown', unlock, true);
+    addEventListener('pointerdown', unlock, true);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      removeEventListener('keydown', unlock, true);
+      removeEventListener('pointerdown', unlock, true);
     };
   }, []);
 

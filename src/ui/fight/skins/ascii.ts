@@ -93,6 +93,14 @@ export const asciiSkin: Skin = {
         const a = (i / 8) * Math.PI * 2;
         put(ctx, cam, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, '#');
       }
+    } else if (p.kind === 'slash') {
+      // A row of dashes along the blow, thinning out as it fades.
+      const len = Math.hypot(p.vx, p.vy) || 1;
+      const n = Math.max(2, Math.round((p.size * cam.scale) / c.w / 1.5));
+      for (let i = -n; i <= n; i++) {
+        const d = (i / n) * p.size * 0.5 * cam.scale;
+        put(ctx, cam, s.x + (p.vx / len) * d, s.y - (p.vy / len) * d, k > 0.5 ? '=' : '-');
+      }
     } else put(ctx, cam, s.x, s.y, p.kind === 'dust' ? '.' : k > 0.5 ? '*' : '+');
     ctx.globalAlpha = 1;
   },

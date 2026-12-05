@@ -52,7 +52,8 @@ export interface FighterView {
 }
 
 export interface Particle {
-  kind: 'spark' | 'dust' | 'ring';
+  /** 'slash': a straight streak through an impact along (vx, vy); size is its length in metres. */
+  kind: 'spark' | 'dust' | 'ring' | 'slash';
   x: number;
   y: number;
   vx: number;

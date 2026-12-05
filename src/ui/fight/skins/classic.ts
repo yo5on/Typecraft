@@ -53,18 +53,24 @@ export const classicSkin: Skin = {
   },
 
   trail(ctx, cam, points, fighter) {
+    // A smear: a thick tapered streak in the fighter's colour with a bright core, like a drawn motion arc.
     ctx.lineCap = 'round';
-    for (let i = 1; i < points.length; i++) {
-      const p = toScreen(cam, points[i - 1]!);
-      const q = toScreen(cam, points[i]!);
-      const k = i / points.length;
-      ctx.strokeStyle = FIGHTER_COLORS[fighter];
-      ctx.globalAlpha = k * 0.45;
-      ctx.lineWidth = k * 0.09 * cam.scale;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(q.x, q.y);
-      ctx.stroke();
+    for (const [color, width, alpha] of [
+      [FIGHTER_COLORS[fighter], 0.16, 0.55],
+      ['#ffffff', 0.05, 0.85],
+    ] as const) {
+      for (let i = 1; i < points.length; i++) {
+        const p = toScreen(cam, points[i - 1]!);
+        const q = toScreen(cam, points[i]!);
+        const k = i / points.length;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = k * k * alpha;
+        ctx.lineWidth = k * width * cam.scale;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
   },
@@ -79,6 +85,21 @@ export const classicSkin: Skin = {
       ctx.beginPath();
       ctx.arc(s.x, s.y, (1 - k) * p.size * cam.scale, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (p.kind === 'slash') {
+      // Shoots out to full length in a couple of ticks, then thins to nothing.
+      const len = Math.hypot(p.vx, p.vy) || 1;
+      const ux = p.vx / len;
+      const uy = -p.vy / len;
+      const half = p.size * cam.scale * 0.5 * Math.min(1, (1 - k) * 4 + 0.3);
+      ctx.fillStyle = p.zone === 'head' ? '#fff3d6' : '#ffffff';
+      const w = 0.035 * cam.scale * k;
+      ctx.beginPath();
+      ctx.moveTo(s.x - ux * half, s.y - uy * half);
+      ctx.lineTo(s.x - uy * w, s.y + ux * w);
+      ctx.lineTo(s.x + ux * half, s.y + uy * half);
+      ctx.lineTo(s.x + uy * w, s.y - ux * w);
+      ctx.closePath();
+      ctx.fill();
     } else if (p.kind === 'spark') {
       ctx.strokeStyle = p.zone === 'head' ? '#ffe2a8' : '#ffffff';
       ctx.lineWidth = 2;

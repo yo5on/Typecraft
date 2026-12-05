@@ -23,7 +23,10 @@ export interface RenderOptions {
   weapons?: Partial<Record<FighterId, Weapon | null>>;
 }
 
-const TRAIL_LEN = 7;
+const TRAIL_LEN = 10;
+/** Impact frame: a few ticks of inverted picture on big hits, at most once per this many ticks (≤ 3 per second). */
+const IMPACT_TICKS = 3;
+const IMPACT_COOLDOWN = 21;
 
 /**
  * Draws a fight state with a skin and owns every presentation-only effect: camera, shake, zoom punch, hit flash,
@@ -37,6 +40,11 @@ export class FightRenderer {
   private trails: Record<FighterId, Vec[]> = { 0: [], 1: [] };
   private particles: Particle[] = [];
   private camX = 0;
+  /** The camera leans toward a big impact (world x), by `focus` 1 → 0. */
+  private focusX = 0;
+  private focus = 0;
+  private impact = 0;
+  private impactCooldown = 0;
   private rng = seededRng(7);
   /** Eased weapon swing per fighter: 0 at rest, below 0 drawn back, 1 swung through. */
   private swing: Record<FighterId, number> = { 0: 0, 1: 0 };
@@ -63,6 +71,16 @@ export class FightRenderer {
           );
         }
         this.add('ring', e.at, 0, 0, 12, e.heavy ? 0.55 : 0.32, e.zone);
+        // Crossed streaks through the point of contact, along the blow.
+        const tilt = (this.rng() - 0.5) * 0.8;
+        this.add('slash', e.at, e.dir * Math.cos(tilt), Math.sin(tilt), 9, e.heavy ? 1.1 : 0.6, e.zone);
+        if (e.heavy || e.combo >= 3)
+          this.add('slash', e.at, e.dir * Math.cos(tilt + 1.3), Math.sin(tilt + 1.3), 7, 0.5, e.zone);
+        if (e.heavy || e.counter) {
+          this.focusX = e.at.x;
+          this.focus = 1;
+          this.startImpact();
+        }
       } else if (e.kind === 'block') {
         // A dull clack: few short sparks bouncing back toward the attacker, a small ring, little shake.
         this.trauma = Math.min(1, this.trauma + 0.15);
@@ -78,10 +96,15 @@ export class FightRenderer {
         this.add('dust', f.joints.footF, -f.facing * 0.5, 0.2, 18, 0.04, null);
       } else if (e.kind === 'ko') {
         this.trauma = 1;
-        this.punch = 1;
+        this.punch = 1.6;
         this.screenFlash = 1;
+        this.focus = 1;
+        this.startImpact();
       }
     }
+    if (this.impact > 0) this.impact--;
+    if (this.impactCooldown > 0) this.impactCooldown--;
+    this.focus *= 0.94;
     const frozen = s.hitstop > 0;
     this.trauma = Math.max(0, this.trauma - (frozen ? 0.01 : 0.04));
     this.punch *= 0.88;
@@ -110,6 +133,7 @@ export class FightRenderer {
 
     for (const p of this.particles) {
       p.life--;
+      if (p.kind === 'slash') continue; // vx/vy is its direction; it stays put.
       p.x += p.vx / 60;
       p.y = Math.max(0, p.y + p.vy / 60);
       if (p.kind === 'spark') p.vy -= 0.25;
@@ -118,7 +142,14 @@ export class FightRenderer {
     this.particles = this.particles.filter((p) => p.life > 0);
 
     const mid = (s.fighters[0].joints.pelvis.x + s.fighters[1].joints.pelvis.x) / 2;
-    this.camX += (mid - this.camX) * 0.08;
+    const target = mid + (this.focusX - mid) * 0.35 * this.focus;
+    this.camX += (target - this.camX) * (this.focus > 0.5 ? 0.25 : 0.08);
+  }
+
+  private startImpact() {
+    if (this.impactCooldown > 0) return;
+    this.impact = IMPACT_TICKS;
+    this.impactCooldown = IMPACT_COOLDOWN;
   }
 
   private add(
@@ -140,7 +171,7 @@ export class FightRenderer {
     const t = s.tick + alpha;
     const cam: Camera = {
       cx: this.camX,
-      scale: (h / 2.6) * (1 + 0.05 * this.punch * o.shake),
+      scale: (h / 2.6) * (1 + 0.07 * this.punch * o.shake),
       w,
       h,
       groundY: h * 0.86,
@@ -179,6 +210,13 @@ export class FightRenderer {
     if (this.screenFlash > 0 && o.flash > 0) {
       ctx.fillStyle = `rgb(255 255 255 / ${this.screenFlash * 0.3 * o.flash})`;
       ctx.fillRect(0, 0, w, h);
+    }
+    if (this.impact > 0 && o.flash > 0) {
+      // Impact frame: the picture inverts for a moment, like a drawn hit frame. Fainter at lower flash settings.
+      ctx.globalCompositeOperation = 'difference';
+      ctx.fillStyle = `rgb(255 255 255 / ${o.flash})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
   }
