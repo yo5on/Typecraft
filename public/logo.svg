@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 172"><title>Typecraft</title>
+<rect y="10" width="170" height="160" rx="30" fill="#2a2a2a"/><rect width="170" height="160" rx="30" fill="#111111"/><ellipse cx="66" cy="148" rx="48" ry="5" fill="#2a2a2a"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#f5f5f5"><path d="M64 104L80 72M64 104L92 118L100 146M64 104L26 146" stroke-width="13"/><path d="M78 78L62 86L70 66" stroke-width="10"/><path d="M80 72L106 72" stroke-width="13"/></g>
+<path d="M158 50l8-7M160 72h9M158 94l8 7" fill="none" stroke="#ff8a3d" stroke-width="6" stroke-linecap="round"/>
+<circle cx="86" cy="46" r="14" fill="#f5f5f5"/><rect x="104" y="58" width="44" height="40" rx="10" fill="#b35a1f"/><rect x="104" y="52" width="44" height="40" rx="10" fill="#ff8a3d"/><rect x="110" y="56" width="32" height="28" rx="7" fill="#ffa766"/><path d="M118 63h16M126 63v14" stroke="#111111" stroke-width="5" stroke-linecap="round"/>
+<!-- shortcut: wordmark uses system fonts, so it renders differently per OS; convert to outlined paths before shipping branding -->
+<text x="192" y="104" font-family="system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="-1" fill="#f5f5f5">type<tspan fill="#ff8a3d">craft</tspan></text>
+</svg>
