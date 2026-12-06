@@ -16,10 +16,19 @@
   gap: var(--sp-16);
 }
 
+/* Narrow: the arena gets a fixed share of the height instead of the leftovers (which can be zero once the prompt
+ * wraps), and the settings panel scrolls into view below it. */
 @media (max-width: 960px) {
   .layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) 30dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .layout > * {
+    flex: none; /* content height: overflow and scroll instead of squeezing the arena */
+  }
+  .canvasWrap {
+    height: clamp(180px, 45dvh, 480px);
   }
 }
 
