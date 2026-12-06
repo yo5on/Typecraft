@@ -91,9 +91,6 @@ const LETTER_TICKS = 12;
 const PATIENCE = 150;
 /** Ticks before the first attack, so the player can read the prompt and start typing. */
 const OPENING_REST = 180;
-/** Share of attack openings the AI spends jumping over the player instead, and the pause after landing. */
-const JUMP_CHANCE = 0.12;
-const JUMP_REST = 70;
 
 /**
  * A simple opponent. It only sends the same inputs a player can, and it is deterministic for a given seed and
@@ -110,8 +107,6 @@ const JUMP_REST = 70;
  */
 export class FightAi {
   private rng: () => number;
-  /** Separate from `rng`, so adding jumps left every other decision as it was. */
-  private jumpRng: () => number;
   private plan: { move: MoveId; t: number; dur: number } | null = null;
   private rest: number;
   private seen = 0;
@@ -139,7 +134,6 @@ export class FightAi {
     this.heavy = usable(HEAVY);
     this.letters = usable(LETTER_MOVES);
     this.rng = seededRng(seed);
-    this.jumpRng = seededRng(seed ^ 0x2545f491);
     this.rest = OPENING_REST;
   }
 
@@ -184,12 +178,6 @@ export class FightAi {
 
     const idle = me.action.kind === 'idle';
     if (idle && this.rest > 0) this.rest--;
-    // Now and then it hops over the player instead of attacking, so the fight changes sides.
-    if (!this.plan && idle && this.rest <= 0 && foe.action.kind !== 'ko' && this.jumpRng() < JUMP_CHANCE) {
-      this.rest = JUMP_REST;
-      out.push({ fighter, kind: 'jump' });
-      return out;
-    }
     if (!this.plan && idle && this.rest <= 0 && foe.action.kind !== 'ko') {
       const heavy = this.rng() < L.heavy;
       this.plan = {

@@ -65,6 +65,8 @@ export class FightRenderer {
   private rng = seededRng(7);
   /** Eased weapon swing per fighter: 0 at rest, below 0 drawn back, 1 swung through. */
   private swing: Record<FighterId, number> = { 0: 0, 1: 0 };
+  /** Whether each fighter was mid-jump last tick, for the landing dust. */
+  private jumping: Record<FighterId, boolean> = { 0: false, 1: false };
 
   /** Call once per sim tick, after `step`. Effects advance with the sim, so pause and frame-step freeze them too. */
   tick(s: Readonly<FightState>) {
@@ -77,10 +79,11 @@ export class FightRenderer {
         else if (!e.light) this.punch = Math.max(this.punch, 0.4);
         else this.punch = Math.max(this.punch, 0.25 * build);
         this.flash[e.attacker === 0 ? 1 : 0] = 1;
-        const n = e.heavy ? 16 : e.light ? 4 + Math.round(5 * build) : 9;
+        // Every letter throws a full starburst, growing through a flurry.
+        const n = e.heavy ? 18 : e.light ? 10 + Math.round(6 * build) : 12;
         for (let i = 0; i < n; i++) {
           const a = (this.rng() - 0.5) * 1.6;
-          const speed = 2 + this.rng() * (e.heavy ? 7 : 4);
+          const speed = 3 + this.rng() * (e.heavy ? 8 : 6);
           this.add(
             'spark',
             e.at,
@@ -91,7 +94,10 @@ export class FightRenderer {
             e.zone,
           );
         }
-        this.add('ring', e.at, 0, 0, e.light ? 8 : 12, e.heavy ? 0.55 : e.light ? 0.18 : 0.32, e.zone);
+        this.add('ring', e.at, 0, 0, e.light ? 9 : 12, e.heavy ? 0.6 : e.light ? 0.3 : 0.4, e.zone);
+        // The attacker drives off the floor: dust kicked back from the front foot.
+        const foot = s.fighters[e.attacker].joints.footF;
+        this.add('dust', foot, -e.dir * (0.6 + this.rng() * 0.6), 0.3, 18, e.light ? 0.05 : 0.08, null);
         // Crossed streaks through the point of contact, along the blow.
         const tilt = (this.rng() - 0.5) * 0.8;
         this.add(
@@ -100,7 +106,7 @@ export class FightRenderer {
           e.dir * Math.cos(tilt),
           Math.sin(tilt),
           e.light ? 6 : 9,
-          e.heavy ? 1.1 : e.light ? 0.35 : 0.6,
+          e.heavy ? 1.1 : e.light ? 0.55 : 0.75,
           e.zone,
         );
         if (e.heavy || (!e.light && e.combo >= 3))
@@ -144,6 +150,12 @@ export class FightRenderer {
       // Dust from skidding feet and from ragdoll joints hitting the floor.
       if (Math.abs(f.vx) > 1.5 && s.tick % 2 === 0)
         this.add('dust', f.joints.footF, -f.vx * 0.1, 0.4, 20, 0.05, null);
+      // Dust kicked up by a jump's take-off and landing.
+      const jumping = f.action.kind === 'jump';
+      if (jumping !== this.jumping[f.id]) {
+        this.jumping[f.id] = jumping;
+        for (const dir of [-1, 1]) this.add('dust', { x: f.x, y: 0 }, dir * 1.2, 0.3, 22, 0.07, null);
+      }
       if (f.ragdoll) {
         for (const k of JOINTS) {
           const fell = f.prevJoints[k].y - f.joints[k].y;
@@ -210,6 +222,9 @@ export class FightRenderer {
       ox: amp * Math.sin(t * 2.9) * Math.cos(t * 1.3),
       oy: amp * Math.cos(t * 3.7) + this.camY * cameraScale(w, h, o.top ?? 0),
     };
+    // On a light paper arena the fighters take its ink colours, and the white effects flip to dark ink.
+    const ink = o.arena && !o.skin.ownScenery ? o.arena.ink : undefined;
+    const fx = ink ? 'difference' : 'source-over';
     ctx.save();
     if (o.arena && !o.skin.ownScenery) o.arena.draw(ctx, cam, s.tick);
     else o.skin.background(ctx, cam, s.tick);
@@ -222,14 +237,16 @@ export class FightRenderer {
     for (const f of order) {
       let joints = interpolate(f.prevJoints, f.joints, alpha);
       if (s.hitstop > 0 && this.flash[f.id] > 0) joints = offset(joints, Math.sin(s.tick * 2.3) * 0.015);
+      ctx.globalCompositeOperation = fx;
       if (this.trails[f.id].length > 1) o.skin.trail(ctx, cam, this.trails[f.id], f.id);
+      ctx.globalCompositeOperation = 'source-over';
       const view: FighterView = {
         id: f.id,
         joints,
         facing: f.facing,
         action: f.action.kind,
         flash: this.flash[f.id] * o.flash,
-        color: o.colors?.[f.id] ?? FIGHTER_COLORS[f.id],
+        color: ink?.[f.id] ?? o.colors?.[f.id] ?? FIGHTER_COLORS[f.id],
         tick: t,
         swing: this.swing[f.id],
         // A knocked-out fighter drops it.
@@ -237,7 +254,9 @@ export class FightRenderer {
       };
       o.skin.fighter(ctx, cam, view);
     }
+    ctx.globalCompositeOperation = fx;
     for (const p of this.particles) if (p.kind !== 'dust') o.skin.particle(ctx, cam, p);
+    ctx.globalCompositeOperation = 'source-over';
 
     if (o.skeleton || o.hitboxes) drawDebug(ctx, cam, s, alpha, o);
     if (this.screenFlash > 0 && o.flash > 0) {

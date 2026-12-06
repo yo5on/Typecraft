@@ -80,7 +80,7 @@ function duel(
   const tf = new TypingFighter(0, words);
   const player = typist(tf, seed * 13 + 5, opts.msPerKey ?? 220, 350, 0.05);
   const ai = new FightAi(1, level, seed, opts.relaxed);
-  let s = createFight({ gap: 2.6 });
+  let s = createFight({ gap: 1.0 });
   const r = { maxCombo: 0, blocks: 0, evades: 0, counters: 0 };
   const limit = 60 * 60 * 4;
   while (s.tick < limit && s.winner === null) {
@@ -325,7 +325,7 @@ describe('ragdoll stability', () => {
 describe('animation smoothness', () => {
   it('outside strikes, hit snaps and knockouts, no joint jumps between ticks', () => {
     let worst = { d: 0, joint: '', action: '' };
-    // Separate defence words, and the shipped setup: sentence words with their space, inline defence.
+    // Separate defence words, and the shipped setup: sentence words, inline defence.
     for (const [seed, inline] of [1, 2, 3].flatMap(
       (x) =>
         [
@@ -336,12 +336,12 @@ describe('animation smoothness', () => {
       let wi = seed * 5;
       const sentenceWords = fightSentences.join(' ').split(' ');
       const words = inline
-        ? { attack: () => sentenceWords[wi++ % sentenceWords.length]! + ' ' }
+        ? { attack: () => sentenceWords[wi++ % sentenceWords.length]! }
         : wordPickers(enCommonWords, seededRng(seed));
       const tf = new TypingFighter(0, words);
       const player = typist(tf, seed, 180, 300, 0.05);
       const ai = new FightAi(1, 'hard', seed);
-      let s = createFight({ gap: 2.6 });
+      let s = createFight({ gap: 1.0 });
       while (s.winner === null && s.tick < 60 * 120) {
         const facing = s.fighters.map((f) => f.facing);
         s = step(s, [...player(s), ...ai.think(s)]);
@@ -350,6 +350,7 @@ describe('animation smoothness', () => {
           const fast =
             f.ragdoll ||
             f.facing !== facing[f.id] || // turning round after a jump over: an intended mirror
+            a.kind === 'jump' || // a somersault spins fast on purpose
             (a.kind === 'attack' && a.t < MOVES[a.move].windupTicks + MOVES[a.move].strikeTicks + 2) ||
             (a.kind === 'hitstun' && a.t < 5) ||
             Math.abs(f.vx) > 1;

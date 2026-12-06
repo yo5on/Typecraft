@@ -310,15 +310,15 @@ export const DODGE = pose({
   handB: v(0.04, 1.33),
 });
 
-/** Jumping over the foe: knees tucked high so the feet clear its head, hands kept up. */
+/** Somersault over the foe: curled into a tight ball, knees to the chest and hands on the shins. */
 export const JUMP = pose({
   hip: v(0, 0.8),
-  lean: 0.3,
-  head: 0.2,
-  handF: v(0.28, 1.36),
-  handB: v(0.18, 1.3),
-  footF: v(0.22, 0.42),
-  footB: v(-0.12, 0.36),
+  lean: 0.6,
+  head: 0.6,
+  handF: v(0.42, 0.86),
+  handB: v(0.36, 0.84),
+  footF: v(0.28, 0.6),
+  footB: v(0.2, 0.58),
 });
 
 /** Words at least this long may take off into a flying attack. */

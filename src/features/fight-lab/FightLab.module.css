@@ -199,7 +199,6 @@
   font-family: var(--font-display);
   font-size: var(--fs-28);
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--accent);
   pointer-events: none;
   animation: callout 0.6s var(--ease-out) both;
@@ -228,8 +227,11 @@
   font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-3);
+  /* Backed like the word chip, so it stays readable over light paper arenas too. */
+  padding: 0 var(--sp-8);
+  border-radius: var(--radius-control);
+  background: rgb(0 0 0 / 0.6);
 }
 
 .defending .tag {
@@ -255,7 +257,6 @@
   border-radius: var(--radius-control);
   background: rgb(0 0 0 / 0.6);
   font-family: var(--font-display);
-  text-transform: uppercase;
   letter-spacing: 0.02em;
   line-height: 1.1;
 }
@@ -312,7 +313,6 @@
   margin: 0;
   font-size: var(--fs-12);
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-3);
 }

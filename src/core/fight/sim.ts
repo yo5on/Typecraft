@@ -84,17 +84,24 @@ const FLINCH_POSE = 0.5;
 /** The torso moves far less than the head turns, so the next letter still reaches. */
 const FLINCH_BODY = 0.1;
 const FLINCH_TICKS = 12;
-const LIGHT_PUSH = 0.15;
+/** A letter hit shoves the foe back about 11 cm (speed decays 0.86 a tick). */
+const LIGHT_PUSH = 0.9;
+/** Forward pressure: on the ground the attacker steps in with the foe it pushes, up to this speed (below the
+ * 1 m/s skid, so its feet step rather than slide). */
+const PRESS_SPEED = 0.9;
 /** Juggles: gravity on a launched fighter, the upward pop each hit in the air gives (finisher, letter), and
  * how much weaker every further air hit pops, so a juggle always comes down. */
 const GRAVITY = 9.8;
 const AIR_POP = 2.6;
 const LIGHT_AIR_POP = 1.1;
+/** Share of the foe's upward speed an attacker takes when it chases a juggle into the air. */
+const AIR_CHASE = 0.9;
 const POP_DECAY = 0.75;
-/** Jumping over the foe: take-off speed (peak about 1.4 m, so tucked knees clear its head) and the time in the
- * air that follows from it. */
-const JUMP_VY = 5.2;
-const JUMP_TICKS = Math.round(((2 * JUMP_VY) / GRAVITY) * TICK_HZ);
+/** Jumping over the foe: a snappy somersault under heavier gravity, take-off speed (peak about 1.9 m) and the
+ * time in the air that follows from it. */
+const JUMP_GRAVITY = 2 * GRAVITY;
+const JUMP_VY = 8.6;
+const JUMP_TICKS = Math.round(((2 * JUMP_VY) / JUMP_GRAVITY) * TICK_HZ);
 /** Ticks a juggled fighter stays down after landing. */
 const LAND_STUN = 30;
 /** Upward speed, m/s, a clean typed word's finisher gives a grounded foe (peak about 1.1 m). */
@@ -228,7 +235,7 @@ export type FightInput =
   | { fighter: FighterId; kind: 'block' }
   /** Step back out of reach. Only from idle or a block. */
   | { fighter: FighterId; kind: 'dodge' }
-  /** Jump over the foe and land on its far side. Only from idle or a block, on the ground. */
+  /** Somersault on the spot. Only from idle or a block, on the ground. */
   | { fighter: FighterId; kind: 'jump' };
 
 function createFighter(id: FighterId, gap: number): FighterState {
@@ -335,9 +342,8 @@ function applyInput(s: FightState, i: FightInput) {
     case 'jump': {
       const o = s.fighters[1 - f.id]!;
       if (!free || f.y > 0 || o.ragdoll) break;
-      const edge = ARENA_HALF - 0.4;
-      const to = Math.max(-edge, Math.min(edge, o.x + f.facing * fightGap(f, o)));
-      f.action = { kind: 'jump', t: 0, from: f.x, to };
+      // Straight up and down on the spot, like the reference game.
+      f.action = { kind: 'jump', t: 0, from: f.x, to: f.x };
       f.vx = 0;
       f.vy = JUMP_VY;
       f.y = 0.001; // airborne from this tick, so gravity takes over
@@ -433,8 +439,9 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
   } else if (a.kind === 'jump') {
     a.t++;
     f.x = lerp(a.from, a.to, easeInOut(a.t / JUMP_TICKS));
-    target = lerpPose(idle, JUMP, Math.sin(Math.PI * Math.min(1, a.t / JUMP_TICKS)) ** 0.5);
-    follow = 0.4;
+    // Curl up within a few ticks of take-off and open out just before landing.
+    target = lerpPose(idle, JUMP, Math.min(1, a.t / 4, (JUMP_TICKS - a.t) / 6));
+    follow = 0.6;
   } else if (a.kind === 'dodge') {
     a.t++;
     target = lerpPose(idle, DODGE, Math.sin(Math.PI * Math.min(1, a.t / DODGE_TICKS)) ** 0.6);
@@ -482,7 +489,7 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
   f.vx *= 0.86;
   if (Math.abs(f.vx) < 0.02) f.vx = 0;
   if (f.y > 0 || f.vy > 0) {
-    f.vy -= GRAVITY * DT;
+    f.vy -= (f.action.kind === 'jump' ? JUMP_GRAVITY : GRAVITY) * DT;
     f.y += f.vy * DT;
     if (f.y <= 0) {
       f.y = 0;
@@ -614,7 +621,23 @@ function solveFighter(f: FighterState): Joints {
   }
   // The pelvis drops a little while a foot is in the air, so steps carry weight.
   if (dip) p.hip = v(p.hip.x, p.hip.y - dip);
-  return toWorld(solvePose(p), f.x, f.facing, f.y);
+  const j = toWorld(solvePose(p), f.x, f.facing, f.y);
+  // A jump is a forward somersault: one full turn around the middle of the body.
+  if (f.action.kind === 'jump') {
+    const a = -f.facing * 2 * Math.PI * easeInOut(Math.min(1, f.action.t / JUMP_TICKS));
+    const c = v(0, 0);
+    for (const k of JOINTS) {
+      c.x += j[k].x / JOINTS.length;
+      c.y += j[k].y / JOINTS.length;
+    }
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    for (const k of JOINTS) {
+      const dx = j[k].x - c.x;
+      const dy = j[k].y - c.y;
+      j[k] = v(c.x + dx * cos - dy * sin, c.y + dx * sin + dy * cos);
+    }
+  }
+  return j;
 }
 
 function resolveHits(s: FightState) {
@@ -706,6 +729,7 @@ function resolveHits(s: FightState) {
       o.flinch = { zone, t: 0 };
       if (Math.abs(o.vx) < LIGHT_PUSH) o.vx = f.facing * LIGHT_PUSH;
     } else o.queue = [];
+    if (f.y <= 0) f.vx = f.facing * Math.min(Math.abs(o.vx), PRESS_SPEED);
     // Airborne foes are popped back up a little less each hit; a launcher lifts a grounded one.
     const launch = !light && o.y <= 0 && o.hp > 0 && (!!m.launch || pop);
     if (o.y > 0 || launch) {
@@ -714,6 +738,12 @@ function resolveHits(s: FightState) {
         : Math.max(o.vy, (light ? LIGHT_AIR_POP : AIR_POP) * POP_DECAY ** o.juggled);
       o.y = Math.max(o.y, 0.001); // off the ground from this tick, so gravity takes over
       o.juggled++;
+      // Air combat: the attacker leaps after a launched foe and rides each air hit up with it, drifting along.
+      if (o.hp > 0 && (launch || f.y > 0)) {
+        f.vy = Math.max(f.vy, o.vy * AIR_CHASE);
+        f.y = Math.max(f.y, 0.001);
+        f.vx = o.vx;
+      }
     }
     const air = o.juggled;
     // Longer strings hit harder on screen: a little extra freeze every second hit. Letter hits barely pause.

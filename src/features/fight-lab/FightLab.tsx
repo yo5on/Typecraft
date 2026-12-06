@@ -40,8 +40,8 @@ import s from './FightLab.module.css';
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2] as const;
 const TICK = 1 / TICK_HZ;
 
-/** Fighters start apart and walk in. */
-const START_GAP = 2.6;
+/** Fighters start in striking range, like the reference game: the first letter already lands. */
+const START_GAP = 1.0;
 /** Ticks of slow motion after a knockout, and how slow. */
 const KO_SLOWMO_TICKS = 45;
 const KO_SLOWMO = 0.3;
@@ -138,8 +138,8 @@ function sentencePickers(rng: () => number) {
     line.attackAt++;
     while (line.words.length <= line.attackAt + KEEP)
       line.words.push(...fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' '));
-    // The space after a word is typed too, like Free Practice: finishing it releases the attack.
-    return line.words[line.attackAt]! + ' ';
+    // Space jumps, so a word ends on its last letter.
+    return line.words[line.attackAt]!;
   };
   return { line, attack };
 }
@@ -311,7 +311,8 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
         m.cutting = { clip: { frames: [...m.history], tier: m.tier }, left: REPLAY_AFTER };
       if (live.current.slowmo > 0) live.current.slowmo--;
       if (m.sim.events.some((e) => e.kind === 'ko')) live.current.slowmo = KO_SLOWMO_TICKS;
-      m.elapsed++;
+      // The clock stops at the player's K.O.; the sim only keeps running for the fall.
+      if (!playerDown(m.sim)) m.elapsed++;
       if (!playerDown(m.sim)) m.score += pointsFor(m.sim.events);
       if (m.sim.winner === 0 && m.nextAt === null) {
         m.kos++;
@@ -418,10 +419,11 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   useTypingKeys(typing && !over && !paused, {
     onKey: (key, t) => {
       lastKey.current = { key, n: lastKey.current.n + 1 };
-      queue.current.push(...player.key(key, t));
+      // Space jumps over the enemy and lands on its other side, like the reference game.
+      if (key === ' ') queue.current.push({ fighter: 0, kind: 'jump' });
+      else queue.current.push(...player.key(key, t));
       rerender((n) => n + 1);
     },
-    // Tab jumps over the enemy to its other side, like the reference game's movement keys.
     onTab: () => queue.current.push({ fighter: 0, kind: 'jump' }),
   });
 
@@ -627,7 +629,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
             />
             <p class={s.hint}>
               Practice: a sparring dummy that never hits back. Relaxed: the AI charges more slowly and rests
-              longer between attacks. Press Tab to jump over the enemy.
+              longer between attacks. Press Space to somersault.
             </p>
             <Button variant="ghost" onClick={rematch}>
               Restart fight
@@ -852,7 +854,6 @@ function FightPrompt({ text, pos }: { text: string; pos: number }) {
     at += w.length + 1;
     return { w, start };
   });
-  // The caret's word: its trailing space belongs to it, so finishing a word means typing that space too.
   let cur = 0;
   while (cur + 1 < words.length && words[cur + 1]!.start <= pos) cur++;
   const { w, start } = words[cur]!;
@@ -860,12 +861,12 @@ function FightPrompt({ text, pos }: { text: string; pos: number }) {
   return (
     <div class={s.chip} aria-hidden="true">
       <span class={s.word}>
-        {[...w, ' '].map((ch, j) => {
+        {[...w].map((ch, j) => {
           const i = start + j;
           const cls = i < pos ? s.typed : i === pos ? s.caret : undefined;
           return (
             <span key={j} class={cls}>
-              {ch === ' ' ? ' ' : ch}
+              {ch}
             </span>
           );
         })}

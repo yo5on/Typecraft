@@ -153,8 +153,6 @@ export class TypingFighter {
       this.specials[slot]--;
       return [{ fighter: this.fighter, kind: 'release', move: SPECIAL_MOVES[slot]!, power: SPECIAL_POWER }];
     }
-    // Case doesn't matter in a fight: Shift is a slow reach mid-combo.
-    if (want && key !== want && key.toLowerCase() === want.toLowerCase()) key = want;
     if (d) {
       const e = d.session.input({ key, t });
       if (!e) return [];

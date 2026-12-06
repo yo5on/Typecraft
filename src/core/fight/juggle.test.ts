@@ -30,6 +30,20 @@ describe('launchers and juggles', () => {
     expect(s.fighters[1].action.kind).toBe('idle');
   });
 
+  it('the attacker chases a launched foe into the air, and both land', () => {
+    let s: FightState = createFight();
+    s.fighters[1].hp = 10_000;
+    s = step(s, [{ fighter: 0, kind: 'attack', move: 'uppercut' }]);
+    let peak = 0;
+    for (let i = 0; i < 240; i++) {
+      s = step(s);
+      peak = Math.max(peak, s.fighters[0].y);
+    }
+    expect(peak).toBeGreaterThan(0.3);
+    expect(s.fighters[0].y).toBe(0);
+    expect(s.fighters[1].y).toBe(0);
+  });
+
   it('a non-launcher leaves the foe on the ground', () => {
     const { hits, heights } = run('cross', null);
     expect(hits[0]).toMatchObject({ launch: false, air: 0 });
@@ -43,9 +57,29 @@ describe('launchers and juggles', () => {
   });
 });
 
-describe('jumping over', () => {
-  it('lands on the far side of the foe, then both turn to face each other', () => {
+describe('forward pressure', () => {
+  it('a string of letter hits drives the foe back, and the attacker steps in with it', () => {
     let s: FightState = createFight();
+    s.fighters[1].hp = 10_000;
+    const [x0, o0] = [s.fighters[0].x, s.fighters[1].x];
+    let hits = 0;
+    for (let i = 0; i < 240; i++) {
+      const go = s.fighters[0].action.kind === 'idle' && hits < 10;
+      s = step(s, go ? [{ fighter: 0, kind: 'release', move: 'jab', power: 0.2, light: true }] : []);
+      hits += s.events.filter((e) => e.kind === 'hit' && e.attacker === 0).length;
+    }
+    const [p, o] = s.fighters;
+    expect(hits).toBeGreaterThanOrEqual(5);
+    expect(o.x - o0).toBeGreaterThan(0.4);
+    expect(p.x - x0).toBeGreaterThan(0.4);
+    expect(o.x - p.x).toBeLessThan(1.3);
+  });
+});
+
+describe('jumping', () => {
+  it('somersaults on the spot and lands where it took off, still facing the foe', () => {
+    let s: FightState = createFight();
+    const x0 = s.fighters[0].x;
     s = step(s, [{ fighter: 0, kind: 'jump' }]);
     let peak = 0;
     for (let i = 0; i < 120; i++) {
@@ -56,16 +90,17 @@ describe('jumping over', () => {
     expect(peak).toBeGreaterThan(1);
     expect(p.y).toBe(0);
     expect(p.action.kind).toBe('idle');
-    expect(p.x).toBeGreaterThan(o.x);
-    expect(p.facing).toBe(-1);
-    expect(o.facing).toBe(1);
+    expect(p.x).toBeCloseTo(x0, 1);
+    expect(p.x).toBeLessThan(o.x);
+    expect(p.facing).toBe(1);
+    expect(o.facing).toBe(-1);
   });
 
   it('can be knocked out of the air', () => {
     let s: FightState = createFight();
     s.fighters[1].hp = 10_000;
     s = step(s, [{ fighter: 1, kind: 'attack', move: 'uppercut' }]);
-    for (let i = 0; i < 8; i++) s = step(s);
+    for (let i = 0; i < 10; i++) s = step(s);
     s = step(s, [{ fighter: 0, kind: 'jump' }]);
     let hit = false;
     for (let i = 0; i < 120; i++) {
