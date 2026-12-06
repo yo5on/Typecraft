@@ -1,6 +1,6 @@
 import { seededRng } from '../textgen/generate';
-import { weaponPower } from './gauntlet';
-import type { MoveId } from './moves';
+import { weaponFor, weaponPower } from './gauntlet';
+import { MOVES, type MoveId } from './moves';
 import { telegraphing, type FighterId, type FightInput, type FightState } from './sim';
 import { LETTER_MOVES, LETTER_POWER } from './typingAttack';
 
@@ -102,6 +102,9 @@ export class FightAi {
   private guarded = 0;
   private counterRolled = false;
   private readonly L: Level;
+  private readonly light: readonly MoveId[];
+  private readonly heavy: readonly MoveId[];
+  private readonly letters: readonly MoveId[];
 
   constructor(
     readonly fighter: FighterId,
@@ -112,6 +115,12 @@ export class FightAi {
     tier = 0,
   ) {
     this.L = scaleLevel(AI_LEVELS[level], tier);
+    // An armed enemy swings its weapon (lead hand) instead of punching with the empty rear hand.
+    const usable = (ms: readonly MoveId[]) =>
+      weaponFor(tier) ? ms.filter((m) => MOVES[m].limb !== 'handB') : ms;
+    this.light = usable(LIGHT);
+    this.heavy = usable(HEAVY);
+    this.letters = usable(LETTER_MOVES);
     this.rng = seededRng(seed);
     this.rest = 60;
   }
@@ -151,7 +160,7 @@ export class FightAi {
     // Counter: a quick light move right after its own block or dodge.
     if (me.counter > 0 && !this.counterRolled && me.action.kind === 'idle') {
       this.counterRolled = true;
-      if (this.rng() < L.counter) this.plan = { move: this.pick(LIGHT), t: 0, dur: 6 };
+      if (this.rng() < L.counter) this.plan = { move: this.pick(this.light), t: 0, dur: 6 };
     }
     if (me.counter === 0) this.counterRolled = false;
 
@@ -160,7 +169,7 @@ export class FightAi {
     if (!this.plan && idle && this.rest <= 0 && foe.action.kind !== 'ko') {
       const heavy = this.rng() < L.heavy;
       this.plan = {
-        move: this.pick(heavy ? HEAVY : LIGHT),
+        move: this.pick(heavy ? this.heavy : this.light),
         t: 0,
         dur: Math.round(
           L.charge * (this.relaxed ? 1.8 : 1) * (heavy ? 1.2 : 0.8) * (0.85 + this.rng() * 0.3),
@@ -181,7 +190,7 @@ export class FightAi {
         this.rest = Math.round(lo + this.rng() * (hi - lo)) * (this.relaxed ? 1.6 : 1);
       } else {
         if (idle && p.dur > every && p.t > 0 && p.t % every === 0) {
-          const move = LETTER_MOVES[(p.t / every) % LETTER_MOVES.length]!;
+          const move = this.letters[(p.t / every) % this.letters.length]!;
           out.push({ fighter, kind: 'release', move, power: LETTER_POWER * L.power, light: true });
         }
         out.push({ fighter, kind: 'charge', move: p.move, charge: p.t / p.dur });
@@ -190,7 +199,7 @@ export class FightAi {
     return out;
   }
 
-  private pick(from: MoveId[]): MoveId {
+  private pick(from: readonly MoveId[]): MoveId {
     return from[Math.floor(this.rng() * from.length)] ?? from[0]!;
   }
 }

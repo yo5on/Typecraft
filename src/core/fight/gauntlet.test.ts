@@ -63,3 +63,21 @@ describe('gauntlet', () => {
     expect(scaleLevel(base, 99).power).toBeLessThanOrEqual(1.8);
   });
 });
+
+describe('armed enemy', () => {
+  it('only strikes with its weapon hand or feet', async () => {
+    const { FightAi } = await import('./ai');
+    const { createFight, step } = await import('./sim');
+    const { MOVES } = await import('./moves');
+    const ai = new FightAi(1, 'hard', 3, false, 3);
+    let s = createFight();
+    const used = new Set<string>();
+    for (let i = 0; i < 3000 && s.winner === null; i++) {
+      const inputs = ai.think(s);
+      for (const x of inputs) if (x.kind === 'release') used.add(MOVES[x.move].limb);
+      s = step(s, inputs);
+    }
+    expect(used.size).toBeGreaterThan(0);
+    expect(used.has('handB')).toBe(false);
+  });
+});
