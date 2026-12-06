@@ -248,3 +248,19 @@
   display: flex;
   gap: var(--sp-8);
 }
+
+/* Phones: each label above its options, so the options get the full width. */
+@media (max-width: 600px) {
+  .setup {
+    margin-top: 0;
+  }
+  .setupRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setupRow .setupHint {
+    grid-column: 1;
+  }
+  .setupActions {
+    flex-wrap: wrap;
+  }
+}

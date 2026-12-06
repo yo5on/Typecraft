@@ -11,6 +11,7 @@
 
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* wide children (the keyboard) scroll inside, not the page */
   align-content: start;
   gap: var(--sp-16);
   padding: var(--sp-16) var(--sp-24) var(--sp-24);

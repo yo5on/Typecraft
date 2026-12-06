@@ -52,9 +52,10 @@
 /* Settings row */
 .field {
   display: flex;
+  flex-wrap: wrap; /* phones: the control drops under its label instead of widening the page */
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-32);
+  gap: var(--sp-8) var(--sp-32);
   padding: var(--sp-16) 0;
   border-bottom: 1px solid var(--line);
 }
@@ -76,6 +77,7 @@
 }
 .fieldControl {
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 /* Toggle */
@@ -162,6 +164,8 @@
 /* Segmented */
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 2px;
   gap: 2px;
   border-radius: var(--radius-control);

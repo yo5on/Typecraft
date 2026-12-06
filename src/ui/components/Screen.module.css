@@ -72,6 +72,23 @@
 }
 /* Phones: every pixel above the keyboard counts. */
 @media (max-width: 600px) {
+  .screen {
+    padding: var(--sp-16) var(--sp-16) var(--sp-32);
+  }
+  .header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--sp-8);
+  }
+  .title {
+    font-size: var(--fs-20);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .back kbd {
+    display: none; /* no Esc key on a phone, and the title needs the room */
+  }
   .fill {
     padding: var(--sp-8) var(--sp-12);
   }

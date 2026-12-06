@@ -430,7 +430,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
 
   const over = hud.over;
   const player = match.current.player;
-  useTypingKeys(typing && !over && !paused, {
+  const tapToType = useTypingKeys(typing && !over && !paused, {
     onKey: (key, t) => {
       match.current.started = true;
       lastKey.current = { key, n: lastKey.current.n + 1 };
@@ -516,9 +516,11 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
               ) : (
                 <>
                   <span class={s.tag}>
-                    {defense
-                      ? `Defend · next ${DEFENSE_CHARS} letters · clean = dodge`
-                      : `${hud.counterReady ? 'Counter ready' : 'Attack'} · ${MOVES[a.move].name}`}
+                    {tapToType
+                      ? 'Tap here to type'
+                      : defense
+                        ? `Defend · next ${DEFENSE_CHARS} letters · clean = dodge`
+                        : `${hud.counterReady ? 'Counter ready' : 'Attack'} · ${MOVES[a.move].name}`}
                   </span>
                   <FightPrompt
                     text={upcoming(match.current.line)}

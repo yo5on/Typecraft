@@ -158,3 +158,23 @@
 .footerNote {
   margin-left: auto;
 }
+
+/* Phones: no row may be wider than the screen, or the page slides sideways while scrolling. */
+@media (max-width: 600px) {
+  .menu {
+    padding: var(--sp-16);
+  }
+  .content {
+    gap: var(--sp-24);
+  }
+  .item {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .itemDetail {
+    display: none;
+  }
+  .footer {
+    flex-wrap: wrap;
+    gap: var(--sp-8) var(--sp-16);
+  }
+}

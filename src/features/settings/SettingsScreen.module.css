@@ -92,3 +92,18 @@
 .messageError {
   color: var(--err);
 }
+
+/* Phones: categories become a wrapping row above the panel, so the panel gets the full width. */
+@media (max-width: 600px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-16);
+  }
+  .nav {
+    flex-flow: row wrap;
+  }
+  .dataRow {
+    flex-wrap: wrap;
+    gap: var(--sp-8) var(--sp-32);
+  }
+}
