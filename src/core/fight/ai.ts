@@ -18,7 +18,7 @@ export interface Level {
   rest: [number, number];
   /** Chance to punish right after its own block or dodge. */
   counter: number;
-  /** Attack power, like a typist's accuracy (0.7–1). */
+  /** Attack power: below 1 like a messy typist; above 1 makes up for the player's launches and full knockback. */
   power: number;
   /** Share of heavy moves. */
   heavy: number;
@@ -42,7 +42,7 @@ export const AI_LEVELS: Record<Difficulty, Level> = {
     charge: 65,
     rest: [35, 75],
     counter: 0.6,
-    power: 0.95,
+    power: 1.1,
     heavy: 0.5,
   },
   hard: {
@@ -52,7 +52,7 @@ export const AI_LEVELS: Record<Difficulty, Level> = {
     charge: 55,
     rest: [25, 55],
     counter: 0.85,
-    power: 1,
+    power: 1.3,
     heavy: 0.65,
   },
 };
@@ -89,6 +89,8 @@ const HEAVY: MoveId[] = [
 const LETTER_TICKS = 12;
 /** Gives up holding a guard against a charge that never comes after this long. */
 const PATIENCE = 150;
+/** Ticks before the first attack, so the player can read the prompt and start typing. */
+const OPENING_REST = 180;
 /** Share of attack openings the AI spends jumping over the player instead, and the pause after landing. */
 const JUMP_CHANCE = 0.12;
 const JUMP_REST = 70;
@@ -138,7 +140,7 @@ export class FightAi {
     this.letters = usable(LETTER_MOVES);
     this.rng = seededRng(seed);
     this.jumpRng = seededRng(seed ^ 0x2545f491);
-    this.rest = 60;
+    this.rest = OPENING_REST;
   }
 
   /** Call once per tick, before `step`; returns this tick's inputs. */
@@ -206,7 +208,14 @@ export class FightAi {
       if (idle || (me.action.kind === 'attack' && me.action.light)) p.t++;
       const every = Math.round(LETTER_TICKS * (this.relaxed ? 1.8 : 1));
       if (p.t >= p.dur) {
-        out.push({ fighter, kind: 'release', move: p.move, power: L.power });
+        // A heavy attack launches like a player's clean word, so both sides can juggle.
+        out.push({
+          fighter,
+          kind: 'release',
+          move: p.move,
+          power: L.power,
+          ...(this.heavy.includes(p.move) ? { launch: true } : {}),
+        });
         this.plan = null;
         const [lo, hi] = L.rest;
         this.rest = Math.round(lo + this.rng() * (hi - lo)) * (this.relaxed ? 1.6 : 1);

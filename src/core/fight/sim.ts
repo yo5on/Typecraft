@@ -6,6 +6,7 @@ import {
   GUARD,
   MOVES,
   REACTIONS,
+  DOWN,
   STANCE,
   phases,
   type Limb,
@@ -95,7 +96,9 @@ const POP_DECAY = 0.75;
 const JUMP_VY = 5.2;
 const JUMP_TICKS = Math.round(((2 * JUMP_VY) / GRAVITY) * TICK_HZ);
 /** Ticks a juggled fighter stays down after landing. */
-const LAND_STUN = 14;
+const LAND_STUN = 30;
+/** Upward speed, m/s, a clean typed word's finisher gives a grounded foe (peak about 1.1 m). */
+const WORD_LAUNCH = 4.6;
 /** Attacks typed while busy wait here; extras beyond this are dropped. */
 export const QUEUE_MAX = 3;
 
@@ -113,8 +116,11 @@ export type Action =
       counter: boolean;
       /** A per-letter flurry strike: small damage, short freeze, and it doesn't stop an attack already thrown. */
       light: boolean;
+      /** Launches a grounded foe even if the move itself doesn't (a word typed clean). */
+      launch?: boolean;
     }
-  | { kind: 'hitstun'; t: number; dur: number; zone: HurtZone; strength: number }
+  /** `down`: the tick it landed from a juggle; it sits on the floor until `dur`. */
+  | { kind: 'hitstun'; t: number; dur: number; zone: HurtZone; strength: number; down?: number }
   | { kind: 'block'; t: number; dur: number }
   | { kind: 'dodge'; t: number }
   /** Hopping over the foe: x travels from `from` to `to` over the flight; height comes from y/vy. */
@@ -132,6 +138,7 @@ interface QueuedAttack {
   power: number;
   skipWindup: boolean;
   light: boolean;
+  launch?: boolean;
 }
 
 export interface FighterState {
@@ -215,7 +222,7 @@ export type FightInput =
   | { fighter: FighterId; kind: 'charge'; move: MoveId; charge: number }
   | { fighter: FighterId; kind: 'typo' }
   /** Word finished: the windup was already shown by charging, so the strike starts immediately. */
-  | { fighter: FighterId; kind: 'release'; move: MoveId; power: number; light?: boolean }
+  | { fighter: FighterId; kind: 'release'; move: MoveId; power: number; light?: boolean; launch?: boolean }
   | { fighter: FighterId; kind: 'cancel' }
   /** Raise (or keep holding) the guard for BLOCK_TICKS. Only from idle or an existing block. */
   | { fighter: FighterId; kind: 'block' }
@@ -305,7 +312,13 @@ function applyInput(s: FightState, i: FightInput) {
     case 'release':
       // A letter strike leaves the word's charge building; the finished word spends it.
       if (!i.light) f.prep = null;
-      queueAttack(s, f, { move: i.move, power: i.power, skipWindup: true, light: !!i.light });
+      queueAttack(s, f, {
+        move: i.move,
+        power: i.power,
+        skipWindup: true,
+        light: !!i.light,
+        ...(i.launch ? { launch: true } : {}),
+      });
       break;
     case 'cancel':
       f.prep = null;
@@ -341,7 +354,11 @@ function queueAttack(s: FightState, f: FighterState, q: QueuedAttack) {
   if (!q.light && i >= 0) f.queue[i] = q;
 }
 
-function startAttack(s: FightState, f: FighterState, { move, power, skipWindup, light }: QueuedAttack) {
+function startAttack(
+  s: FightState,
+  f: FighterState,
+  { move, power, skipWindup, light, launch }: QueuedAttack,
+) {
   // Step in further if knocked out of range, so an attack typed from too far away still lands.
   const o = s.fighters[f.id === 0 ? 1 : 0];
   // A foe still reeling from the last hit leans away, so a chained strike steps in after them.
@@ -363,6 +380,7 @@ function startAttack(s: FightState, f: FighterState, { move, power, skipWindup, 
     lunge,
     counter,
     light,
+    ...(launch ? { launch } : {}),
   };
   s.events.push({ kind: 'release', fighter: f.id, move, light });
 }
@@ -401,6 +419,9 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
     // Snap into the reaction in 3 ticks, then ease out of it.
     const r = (a.t < 3 ? a.t / 3 : Math.exp(-(a.t - 3) / (a.dur * 0.35))) * a.strength;
     target = lerpPose(idle, REACTIONS[a.zone], r);
+    // Knocked down: drop onto the floor fast, get up over the last few ticks.
+    if (a.down !== undefined)
+      target = lerpPose(target, DOWN, Math.min(1, (a.t - a.down) / 8, (a.dur - a.t) / 12));
     follow = 0.5;
     // A juggled fighter can't recover in the air.
     if (a.t >= a.dur && f.y <= 0) f.action = { kind: 'idle' };
@@ -468,7 +489,10 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
       f.vy = 0;
       f.juggled = 0;
       if (f.action.kind === 'jump') f.action = { kind: 'idle' };
-      if (f.action.kind === 'hitstun') f.action.dur = f.action.t + LAND_STUN;
+      if (f.action.kind === 'hitstun') {
+        f.action.dur = f.action.t + LAND_STUN;
+        f.action.down = f.action.t;
+      }
     }
   }
   let walked = 0;
@@ -606,6 +630,7 @@ function resolveHits(s: FightState) {
     counter: boolean;
     blocked: boolean;
     light: boolean;
+    pop: boolean;
   }[] = [];
   for (const f of s.fighters) {
     const a = f.action;
@@ -644,9 +669,10 @@ function resolveHits(s: FightState) {
       counter: a.counter,
       blocked,
       light: a.light,
+      pop: !!a.launch,
     });
   }
-  for (const { f, o, m, id, zone, at, power, counter, blocked, light } of hits) {
+  for (const { f, o, m, id, zone, at, power, counter, blocked, light, pop } of hits) {
     if (blocked && o.action.kind === 'block') {
       // Chip damage never knocks out.
       const damage = Math.min(Math.round(m.damage * power * BLOCK_DAMAGE), o.hp - 1);
@@ -664,11 +690,15 @@ function resolveHits(s: FightState) {
       continue;
     }
     const bonus = (1 + Math.min(f.combo, COMBO_CAP) * COMBO_STEP) * (counter ? COUNTER_BONUS : 1);
-    const damage = Math.max(light ? 1 : 0, Math.round(m.damage * power * bonus));
+    // A letter strike deals a jab's or a cross's damage by hand, whatever it looks like.
+    const base = light ? MOVES[m.limb === 'handB' ? 'cross' : 'jab'].damage : m.damage;
+    const damage = Math.max(light ? 1 : 0, Math.round(base * power * bonus));
     f.combo++;
     o.combo = 0;
     o.hp = Math.max(0, o.hp - damage);
-    if (!light) o.vx = f.facing * m.knockback.x * power;
+    // Finishers knock back in full however the word was typed: power, cut to a share for typed words, only scales
+    // damage.
+    if (!light) o.vx = f.facing * m.knockback.x * Math.max(power, 1);
     // Being hit interrupts a guard or dodge, and drops anything queued. A letter strike only flinches the foe
     // (a tremble and a nudge): it never stuns, so the foe can still attack through a flurry.
     if (light) {
@@ -677,9 +707,11 @@ function resolveHits(s: FightState) {
       if (Math.abs(o.vx) < LIGHT_PUSH) o.vx = f.facing * LIGHT_PUSH;
     } else o.queue = [];
     // Airborne foes are popped back up a little less each hit; a launcher lifts a grounded one.
-    const launch = !light && o.y <= 0 && o.hp > 0 && !!m.launch;
+    const launch = !light && o.y <= 0 && o.hp > 0 && (!!m.launch || pop);
     if (o.y > 0 || launch) {
-      o.vy = launch ? m.launch! : Math.max(o.vy, (light ? LIGHT_AIR_POP : AIR_POP) * POP_DECAY ** o.juggled);
+      o.vy = launch
+        ? Math.max(m.launch ?? 0, pop ? WORD_LAUNCH : 0)
+        : Math.max(o.vy, (light ? LIGHT_AIR_POP : AIR_POP) * POP_DECAY ** o.juggled);
       o.y = Math.max(o.y, 0.001); // off the ground from this tick, so gravity takes over
       o.juggled++;
     }

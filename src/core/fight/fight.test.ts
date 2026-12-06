@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pointSegment, segmentDistance, sweepHit } from './collision';
 import { MOVE_IDS, MOVES, moveForWord, phases, type MoveId } from './moves';
 import { BONES, dist, solveIK, solvePose, v } from './skeleton';
-import { DODGE, GUARD, REACTIONS, STANCE } from './moves';
+import { DODGE, DOWN, GUARD, REACTIONS, STANCE } from './moves';
 import { createFight, MAX_HP, step, type FightInput, type FightState } from './sim';
 import { FINISHER_SHARE, LETTER_MOVES, LETTER_POWER, TypingAttack, powerFor } from './typingAttack';
 
@@ -52,7 +52,7 @@ describe('skeleton', () => {
   });
 
   it('every pose keeps the hands clear of the shoulder, so elbows never spin around', () => {
-    const poses = [STANCE, GUARD, DODGE, ...Object.values(REACTIONS)];
+    const poses = [STANCE, GUARD, DODGE, DOWN, ...Object.values(REACTIONS)];
     for (const id of MOVE_IDS) poses.push(MOVES[id].windup, MOVES[id].strike);
     for (const p of poses) {
       const j = solvePose(p);
@@ -225,11 +225,9 @@ describe('typing integration', () => {
     }
     expect(charges).toEqual([0.2, 0.4, 0.6, 0.8]);
     expect(t.mistakes).toBe(2);
-    // Typos throw nothing; each of the 4 correct letters before the last throws a light strike, alternating hands.
+    // Typos throw nothing; each of the 4 correct letters before the last throws the next light strike in turn.
     const letters = releases.slice(0, -1);
-    expect(letters.map((r) => r.kind === 'release' && r.move)).toEqual(
-      [0, 1, 0, 1].map((i) => LETTER_MOVES[i]),
-    );
+    expect(letters.map((r) => r.kind === 'release' && r.move)).toEqual(LETTER_MOVES.slice(0, 4));
     for (const r of letters) expect(r).toMatchObject({ light: true, power: LETTER_POWER });
     const release = releases.at(-1);
     expect(release).toMatchObject({ kind: 'release', move: 'hook' });

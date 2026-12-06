@@ -36,6 +36,9 @@ export const GROUND = 0.86;
 export const cameraScale = (w: number, h: number, top: number) => Math.min((h * (1 - top)) / 2.6, w / 3.6);
 
 const TRAIL_LEN = 10;
+/** The camera rises once a fighter is this high (m), by this share of the extra height. */
+const CAM_RISE_FROM = 0.3;
+const CAM_RISE = 0.8;
 /** Impact frame: a few ticks of inverted picture on big hits, at most once per this many ticks (≤ 3 per second). */
 const IMPACT_TICKS = 3;
 const IMPACT_COOLDOWN = 21;
@@ -52,6 +55,8 @@ export class FightRenderer {
   private trails: Record<FighterId, Vec[]> = { 0: [], 1: [] };
   private particles: Particle[] = [];
   private camX = 0;
+  /** How far the camera has risen (metres) to keep a launched fighter in frame. */
+  private camY = 0;
   /** The camera leans toward a big impact (world x), by `focus` 1 → 0. */
   private focusX = 0;
   private focus = 0;
@@ -168,6 +173,9 @@ export class FightRenderer {
     const mid = (s.fighters[0].joints.pelvis.x + s.fighters[1].joints.pelvis.x) / 2;
     const target = mid + (this.focusX - mid) * 0.35 * this.focus;
     this.camX += (target - this.camX) * (this.focus > 0.5 ? 0.25 : 0.08);
+    // Rise with a juggle, a little behind it, and settle back once both are down.
+    const high = Math.max(0, ...s.fighters.map((f) => (f.ragdoll ? 0 : f.y))) - CAM_RISE_FROM;
+    this.camY += (Math.max(0, high) * CAM_RISE - this.camY) * 0.1;
   }
 
   private startImpact() {
@@ -200,7 +208,7 @@ export class FightRenderer {
       h,
       groundY: h * GROUND,
       ox: amp * Math.sin(t * 2.9) * Math.cos(t * 1.3),
-      oy: amp * Math.cos(t * 3.7),
+      oy: amp * Math.cos(t * 3.7) + this.camY * cameraScale(w, h, o.top ?? 0),
     };
     ctx.save();
     if (o.arena && !o.skin.ownScenery) o.arena.draw(ctx, cam, s.tick);

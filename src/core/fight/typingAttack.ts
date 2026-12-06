@@ -34,9 +34,20 @@ export class TypingAttack {
       this.mistakes++;
       return [{ fighter, kind: 'typo' }];
     }
-    if (this.session.done)
-      return [{ fighter, kind: 'release', move, power: powerFor(this.accuracy) * FINISHER_SHARE }];
-    // Every correct letter throws a quick strike, alternating hands; the finished word lands its own move.
+    if (this.session.done) {
+      // A long word typed clean ends on a launcher, so a juggle can follow.
+      const launch = this.mistakes === 0 && this.word.trimEnd().length >= LAUNCH_LETTERS;
+      return [
+        {
+          fighter,
+          kind: 'release',
+          move,
+          power: powerFor(this.accuracy) * FINISHER_SHARE,
+          ...(launch ? { launch } : {}),
+        },
+      ];
+    }
+    // Every correct letter throws a quick strike from a rotating set; the finished word lands its own move.
     const flurry = LETTER_MOVES[(this.session.pos - 1) % LETTER_MOVES.length]!;
     return [
       { fighter, kind: 'release', move: flurry, power: LETTER_POWER, light: true },
@@ -45,9 +56,17 @@ export class TypingAttack {
   }
 }
 
-/** Strikes thrown by single letters, in turn, and their share of the move's full damage. */
-export const LETTER_MOVES: readonly MoveId[] = ['jab', 'cross'];
+/** Strikes thrown by single letters, in turn, and their share of a jab's (lead hand) or cross's (rear hand) damage.
+ * Hands only, alternating: a guard can cut a letter strike short, and a kick cut short snaps the leg down. A light
+ * uppercut never launches. */
+export const LETTER_MOVES: readonly MoveId[] = ['jab', 'cross', 'hook', 'uppercut'];
 export const LETTER_POWER = 0.2;
+/** A word this long or longer, typed without a mistake, launches the foe. */
+export const LAUNCH_LETTERS = 5;
+/** Special moves on the number keys 1–4, uses of each per run, and their power. */
+export const SPECIAL_MOVES: readonly MoveId[] = ['uppercut', 'roundhouse', 'flyingKick', 'flyingPunch'];
+export const SPECIAL_USES = 3;
+export const SPECIAL_POWER = 0.6;
 /** The finisher's share of its move's damage: the letters before it already dealt the rest. */
 export const FINISHER_SHARE = 0.35;
 
@@ -72,6 +91,8 @@ export class TypingFighter {
   keys = 0;
   mistakes = 0;
   words = 0;
+  /** Uses left of each special move (SPECIAL_MOVES). */
+  specials = SPECIAL_MOVES.map(() => SPECIAL_USES);
 
   constructor(
     readonly fighter: FighterId,
@@ -123,6 +144,17 @@ export class TypingFighter {
 
   key(key: string, t: number): FightInput[] {
     const d = this.defense;
+    const s = (d ?? this.attack).session;
+    const want = s.target[s.pos];
+    // Number keys throw a special move, unless the text itself asks for that digit.
+    const slot = '1234'.indexOf(key);
+    if (key.length === 1 && slot >= 0 && want !== key) {
+      if (!this.specials[slot]) return [];
+      this.specials[slot]--;
+      return [{ fighter: this.fighter, kind: 'release', move: SPECIAL_MOVES[slot]!, power: SPECIAL_POWER }];
+    }
+    // Case doesn't matter in a fight: Shift is a slow reach mid-combo.
+    if (want && key !== want && key.toLowerCase() === want.toLowerCase()) key = want;
     if (d) {
       const e = d.session.input({ key, t });
       if (!e) return [];

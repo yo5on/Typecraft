@@ -23,7 +23,7 @@ import {
   type FightState,
 } from '../../core/fight/sim';
 import { createStyle, rankProgress, styleRank, updateStyle, type Style } from '../../core/fight/style';
-import { DEFENSE_CHARS, TypingFighter } from '../../core/fight/typingAttack';
+import { DEFENSE_CHARS, SPECIAL_MOVES, TypingFighter } from '../../core/fight/typingAttack';
 import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
@@ -201,6 +201,8 @@ const release = () => (document.activeElement as HTMLElement | null)?.blur();
 export function FightLab({ dev = false }: { dev?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
+  /** The last key typed, shown under the fight; `n` restarts its pop animation on every key. */
+  const lastKey = useRef({ key: '', n: 0 });
   const rematchRef = useRef<HTMLButtonElement>(null);
   const queue = useRef<FightInput[]>([]);
   const sfx = useRef(new FightSfx());
@@ -415,6 +417,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   const player = match.current.player;
   useTypingKeys(typing && !over && !paused, {
     onKey: (key, t) => {
+      lastKey.current = { key, n: lastKey.current.n + 1 };
       queue.current.push(...player.key(key, t));
       rerender((n) => n + 1);
     },
@@ -502,6 +505,28 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
               )}
             </div>
             {!over && <StyleMeter points={hud.style} />}
+            {typing && !over && (
+              <ul class={s.specials} aria-label="Special moves">
+                {SPECIAL_MOVES.map((m, i) => (
+                  <li
+                    key={m}
+                    class={s.special}
+                    data-empty={!player.specials[i] || undefined}
+                    title={MOVES[m].name}
+                    aria-label={`${i + 1}: ${MOVES[m].name}, ${player.specials[i]} left`}
+                  >
+                    <kbd>{i + 1}</kbd>
+                    <span class={s.specialName}>{MOVES[m].name}</span>
+                    <span class="num">×{player.specials[i]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {typing && !over && lastKey.current.key && lastKey.current.key !== 'Backspace' && (
+              <div key={lastKey.current.n} class={s.lastKey} aria-hidden="true">
+                {lastKey.current.key === ' ' ? 'Space' : lastKey.current.key}
+              </div>
+            )}
             {hud.callout && !over && (
               <div class={s.callout} key={hud.callout} aria-hidden="true">
                 {hud.callout}

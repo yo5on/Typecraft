@@ -283,6 +283,15 @@ export const REACTIONS: Record<Reaction, Pose> = {
   }),
 };
 
+/** Knocked down after a juggle: sat back on the floor, one hand behind, before getting up. */
+export const DOWN = pose({
+  hip: v(-0.22, 0.3),
+  lean: -0.45,
+  head: 0.3,
+  handF: v(0.12, 0.62),
+  handB: v(-0.25, 0.35),
+});
+
 /** High guard: knees sink, forearms cover the head and body. */
 export const GUARD = pose({
   hip: v(-0.03, 0.73),
