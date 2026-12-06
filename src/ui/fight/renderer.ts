@@ -7,8 +7,9 @@ import { seededRng } from '../../core/textgen/generate';
 import { FIGHTER_COLORS, toScreen, type Camera, type FighterView, type Particle, type Skin } from './skin';
 import { asciiSkin } from './skins/ascii';
 import { classicSkin } from './skins/classic';
+import { doodleSkin } from './skins/doodle';
 
-export const SKINS: readonly Skin[] = [classicSkin, asciiSkin];
+export const SKINS: readonly Skin[] = [classicSkin, doodleSkin, asciiSkin];
 
 export interface RenderOptions {
   skin: Skin;

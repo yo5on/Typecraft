@@ -133,7 +133,7 @@ const GRIP: Record<Weapon, { rest: number; attack: number }> = {
 };
 
 /** Draws a weapon in the lead fist, in world units (metres) along its own axis. */
-function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView, weapon: Weapon) {
+export function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView, weapon: Weapon) {
   const hand = f.joints.handF;
   const g = GRIP[weapon];
   const a = Math.min(1.5, g.rest + (g.attack - g.rest) * (f.swing ?? 0));
