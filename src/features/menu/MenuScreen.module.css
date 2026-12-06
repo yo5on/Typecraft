@@ -11,12 +11,12 @@
 .top {
   display: flex;
   align-items: center;
-  height: 48px;
+  height: 72px;
 }
 
 .logo {
   display: block;
-  height: 40px;
+  height: 64px;
 }
 
 .content {
