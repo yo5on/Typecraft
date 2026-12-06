@@ -13,6 +13,8 @@ import type { Action, FighterId } from '../../core/fight/sim';
 export interface Skin {
   id: string;
   name: string;
+  /** Its background is part of its look, so it keeps it in every arena. */
+  ownScenery?: boolean;
   background(ctx: CanvasRenderingContext2D, cam: Camera, tick: number): void;
   fighter(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView): void;
   /** Motion trail of an attacking limb tip, oldest point first. */

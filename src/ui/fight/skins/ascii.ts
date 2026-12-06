@@ -25,6 +25,7 @@ function put(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, c
 export const asciiSkin: Skin = {
   id: 'ascii',
   name: 'ASCII',
+  ownScenery: true,
 
   background(ctx, cam, tick) {
     ctx.fillStyle = '#07090b';

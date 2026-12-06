@@ -181,8 +181,8 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
 }
 
 /** Local joints → world, given the fighter's root x and facing (+1 right, -1 left). */
-export function toWorld(j: Joints, x: number, facing: 1 | -1): Joints {
+export function toWorld(j: Joints, x: number, facing: 1 | -1, y = 0): Joints {
   const out = {} as Joints;
-  for (const k of JOINTS) out[k] = v(x + j[k].x * facing, j[k].y);
+  for (const k of JOINTS) out[k] = v(x + j[k].x * facing, j[k].y + y);
   return out;
 }

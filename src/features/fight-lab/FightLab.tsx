@@ -22,13 +22,14 @@ import {
   type FightInput,
   type FightState,
 } from '../../core/fight/sim';
+import { createStyle, rankProgress, styleRank, updateStyle, type Style } from '../../core/fight/style';
 import { DEFENSE_CHARS, TypingFighter } from '../../core/fight/typingAttack';
 import { seededRng } from '../../core/textgen/generate';
 import { Button, Segmented, Toggle } from '../../ui/components/controls';
 import { Screen } from '../../ui/components/Screen';
-import { FightRenderer, SKINS } from '../../ui/fight/renderer';
+import { arenaFor } from '../../ui/fight/arenas';
+import { cameraScale, FightRenderer, GROUND, SKINS } from '../../ui/fight/renderer';
 import { FightSfx } from '../../ui/fight/sfx';
-import { TypingText } from '../../ui/typing/TypingText';
 import { useTypingKeys } from '../../ui/typing/useTypingKeys';
 import s from './FightLab.module.css';
 
@@ -38,15 +39,19 @@ import s from './FightLab.module.css';
  */
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2] as const;
 const TICK = 1 / TICK_HZ;
-const NO_MISSES: ReadonlySet<number> = new Set();
 
 /** Fighters start apart and walk in. */
 const START_GAP = 2.6;
 /** Ticks of slow motion after a knockout, and how slow. */
 const KO_SLOWMO_TICKS = 45;
 const KO_SLOWMO = 0.3;
+/** A K.O. replay: ticks kept before the knockout, and after it (the fall). Under NEXT_ENEMY_TICKS. */
+const REPLAY_BEFORE = 240;
+const REPLAY_AFTER = 90;
 /** Ticks a callout ("Counter!", "3 hit combo") stays up. */
 const CALLOUT_TICKS = 50;
+/** Metres above the floor kept clear under the text: a fighter plus a launch.  */
+const HEADROOM_M = 2.4;
 
 type Pace = 'realtime' | 'relaxed';
 /** 'practice' is a sparring dummy that never attacks, so the fight cannot be lost. */
@@ -65,6 +70,8 @@ interface Hud {
   score: number;
   kos: number;
   tier: number;
+  /** Style points, rounded so the HUD doesn't re-render every tick. */
+  style: number;
 }
 
 interface Match {
@@ -76,6 +83,8 @@ interface Match {
   ai: FightAi | null;
   opts: { aiOn: boolean; level: Opponent; pace: Pace };
   maxCombo: number;
+  style: Style;
+  bestStyle: number;
   callout: { text: string; until: number } | null;
   score: number;
   kos: number;
@@ -83,6 +92,26 @@ interface Match {
   /** Ticks across every enemy in this run, and when the next enemy walks in (null while one is fighting). */
   elapsed: number;
   nextAt: number | null;
+  /** The last REPLAY_BEFORE states, and the clip being cut after a K.O. (frames so far, ticks still to add). */
+  history: FightState[];
+  cutting: { clip: Clip; left: number } | null;
+  /** The player's latest knockout of an enemy, for watching again after the run. */
+  lastKo: Clip | null;
+}
+
+/** A stretch of recorded states; the sim is pure, so drawing them again is the whole replay. */
+interface Clip {
+  frames: FightState[];
+  tier: number;
+}
+
+/** A clip being played back: the frame shown, time carried to the next one, and the K.O. slow motion left. */
+interface Replay {
+  clip: Clip;
+  i: number;
+  acc: number;
+  slowmo: number;
+  renderer: FightRenderer;
 }
 
 /** Enemy body colour per tier, so a stronger enemy looks different. */
@@ -95,7 +124,7 @@ function makeAi(o: Match['opts'], seed: number, tier: number): FightAi | null {
     : null;
 }
 
-/** Words of text kept before and after the cursor, enough for the three-line window. */
+/** Words of text kept ahead of the attack word. */
 const KEEP = 40;
 
 /**
@@ -115,14 +144,8 @@ function sentencePickers(rng: () => number) {
   return { line, attack };
 }
 
-/** The visible paragraph and the caret in it: what the attack (or inline defence) has typed so far. */
-function paragraph(l: Match['line'], typed: number) {
-  const from = Math.max(0, l.attackAt - KEEP);
-  const before = l.words.slice(from, l.attackAt);
-  const target = l.words.slice(from, l.attackAt + KEEP).join(' ');
-  const pos = before.reduce((n, w) => n + w.length + 1, 0) + typed;
-  return { target, pos, typed: [...target.slice(0, pos)] };
-}
+/** The attack word and the two after it: a defence can run on past the end of the attack word. */
+const upcoming = (l: Match['line']) => l.words.slice(l.attackAt, l.attackAt + 3).join(' ');
 
 function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
   const seed = Date.now() >>> 0;
@@ -136,12 +159,17 @@ function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
     ai: makeAi(opts, seed, 0),
     opts,
     maxCombo: 0,
+    style: createStyle(),
+    bestStyle: 0,
     callout: { text: 'Fight!', until: 60 },
     score: 0,
     kos: 0,
     tier: 0,
     elapsed: 0,
     nextAt: null,
+    history: [],
+    cutting: null,
+    lastKo: null,
   };
 }
 
@@ -172,6 +200,7 @@ const release = () => (document.activeElement as HTMLElement | null)?.blur();
 
 export function FightLab({ dev = false }: { dev?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const promptRef = useRef<HTMLDivElement>(null);
   const rematchRef = useRef<HTMLButtonElement>(null);
   const queue = useRef<FightInput[]>([]);
   const sfx = useRef(new FightSfx());
@@ -189,12 +218,24 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   const [typing, setTyping] = useState(true);
   const [attacker, setAttacker] = useState<FighterId>(1);
   const [fps, setFps] = useState(0);
+  const [replaying, setReplaying] = useState(false);
   const [frameMs, setFrameMs] = useState(0);
   const [hud, setHud] = useState<Hud>(() => readHud(match.current));
   const [, rerender] = useState(0);
 
   // Everything the frame loop reads lives in one ref so the loop never restarts.
-  const live = useRef({ speed, paused, skinId, skeleton, hitboxes, typing, steps: 0, slowmo: 0 });
+  const live = useRef({
+    speed,
+    paused,
+    skinId,
+    skeleton,
+    hitboxes,
+    typing,
+    steps: 0,
+    slowmo: 0,
+    top: 0,
+    replay: null as Replay | null,
+  });
   live.current = { ...live.current, speed, paused, skinId, skeleton, hitboxes, typing };
 
   // The lab swaps the opponent mid-fight. The real Fight restarts, so an attack already under way can't land in Practice.
@@ -215,13 +256,25 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   useEffect(() => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d')!;
+    const prompt = promptRef.current!;
     const fit = () => {
       const dpr = Math.min(2, devicePixelRatio || 1);
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
+      // The camera frames the fighters below the text, and the text sits just above their heads (with room for
+      // a launch), so the eye never travels far from the fight. Callouts and the style rank go under the text.
+      const { clientWidth: w, clientHeight: h } = canvas;
+      const ph = prompt.offsetHeight;
+      const top = Math.min(0.6, ph / Math.max(1, h));
+      live.current.top = top;
+      const headroom = h * GROUND - HEADROOM_M * cameraScale(w, h, top);
+      const y = Math.max(0, Math.round(headroom - ph));
+      canvas.parentElement!.style.setProperty('--prompt-top', `${y}px`);
+      canvas.parentElement!.style.setProperty('--prompt-h', `${y + ph}px`);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(canvas);
+    ro.observe(prompt);
     fit();
 
     let acc = 0;
@@ -236,8 +289,24 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       if (live.current.typing) inputs.push(...m.player.update(m.sim));
       if (m.ai) inputs.push(...m.ai.think(m.sim));
       m.sim = step(m.sim, inputs);
+      if (!playerDown(m.sim)) {
+        const typo = inputs.some((i) => i.fighter === 0 && i.kind === 'typo');
+        m.style = updateStyle(m.style, m.sim.events, typo);
+        m.bestStyle = Math.max(m.bestStyle, m.style.points);
+      }
       m.renderer.tick(m.sim);
       sfx.current.play(m.sim, settings.value.sfx, { 1: m.ai ? weaponFor(m.tier) : null });
+      // `step` returns a fresh state each tick, so keeping references is enough to record.
+      m.history.push(m.sim);
+      if (m.history.length > REPLAY_BEFORE) m.history.shift();
+      if (m.cutting) {
+        m.cutting.clip.frames.push(m.sim);
+        if (--m.cutting.left <= 0 || playerDown(m.sim)) {
+          m.lastKo = m.cutting.clip;
+          m.cutting = null;
+        }
+      } else if (m.sim.events.some((e) => e.kind === 'ko' && e.fighter === 1) && !playerDown(m.sim))
+        m.cutting = { clip: { frames: [...m.history], tier: m.tier }, left: REPLAY_AFTER };
       if (live.current.slowmo > 0) live.current.slowmo--;
       if (m.sim.events.some((e) => e.kind === 'ko')) live.current.slowmo = KO_SLOWMO_TICKS;
       m.elapsed++;
@@ -251,15 +320,17 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
         const text =
           e.kind === 'hit' && e.counter
             ? 'Counter!'
-            : e.kind === 'hit' && e.combo >= 2
-              ? `${e.combo} hit combo`
-              : e.kind === 'block'
-                ? 'Blocked'
-                : e.kind === 'evade'
-                  ? 'Dodged'
-                  : e.kind === 'ko'
-                    ? 'K.O.'
-                    : null;
+            : e.kind === 'hit' && e.launch
+              ? 'Launched!'
+              : e.kind === 'hit' && e.combo >= 2
+                ? `${e.combo} hit combo`
+                : e.kind === 'block'
+                  ? 'Blocked'
+                  : e.kind === 'evade'
+                    ? 'Dodged'
+                    : e.kind === 'ko'
+                      ? 'K.O.'
+                      : null;
         if (text) m.callout = { text, until: m.sim.tick + CALLOUT_TICKS };
       }
     };
@@ -269,6 +340,34 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       // Clamp, so returning to a hidden tab doesn't replay seconds of fight at once.
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      const motion = document.documentElement.dataset.motion === 'reduce' ? 0 : 1;
+      const r = l.replay;
+      if (r) {
+        // Replay: step through the recorded states with their own renderer (fresh trails and particles), slowing
+        // down at the knockout like the live fight did.
+        r.acc += dt * (r.slowmo > 0 ? KO_SLOWMO : 1);
+        while (r.acc >= TICK && r.i < r.clip.frames.length - 1) {
+          r.acc -= TICK;
+          const f = r.clip.frames[++r.i]!;
+          r.renderer.tick(f);
+          sfx.current.play(f, settings.value.sfx, { 1: weaponFor(r.clip.tier) });
+          if (r.slowmo > 0) r.slowmo--;
+          if (f.events.some((e) => e.kind === 'ko')) r.slowmo = KO_SLOWMO_TICKS;
+        }
+        r.renderer.draw(ctx, r.clip.frames[r.i]!, Math.min(1, r.acc / TICK), {
+          skin: SKINS.find((k) => k.id === l.skinId)!,
+          skeleton: false,
+          hitboxes: false,
+          top: l.top,
+          shake: settings.value.shake * motion,
+          flash: settings.value.flash,
+          colors: { 1: enemyColor(r.clip.tier) },
+          arena: arenaFor(r.clip.tier),
+          weapons: { 1: weaponFor(r.clip.tier) },
+        });
+        if (r.i >= r.clip.frames.length - 1) stopReplay();
+        return;
+      }
       if (!l.paused) acc += dt * l.speed * (l.slowmo > 0 ? KO_SLOWMO : 1);
       for (; l.steps > 0; l.steps--) tick();
       while (acc >= TICK) {
@@ -276,14 +375,15 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
         acc -= TICK;
       }
       const m = match.current;
-      const motion = document.documentElement.dataset.motion === 'reduce' ? 0 : 1;
       m.renderer.draw(ctx, m.sim, l.paused ? 1 : acc / TICK, {
         skin: SKINS.find((k) => k.id === l.skinId)!,
         skeleton: l.skeleton,
         hitboxes: l.hitboxes,
+        top: l.top,
         shake: settings.value.shake * motion,
         flash: settings.value.flash,
         colors: { 1: enemyColor(m.tier) },
+        arena: arenaFor(m.tier),
         weapons: { 1: m.ai ? weaponFor(m.tier) : null },
       });
       const next = readHud(m);
@@ -318,14 +418,29 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       queue.current.push(...player.key(key, t));
       rerender((n) => n + 1);
     },
+    // Tab jumps over the enemy to its other side, like the reference game's movement keys.
+    onTab: () => queue.current.push({ fighter: 0, kind: 'jump' }),
   });
 
   useEffect(() => {
-    if (over) rematchRef.current?.focus();
-  }, [over]);
+    if (over && !replaying) rematchRef.current?.focus();
+  }, [over, replaying]);
+
+  function stopReplay() {
+    live.current.replay = null;
+    setReplaying(false);
+  }
+
+  function watchLastKo() {
+    const clip = match.current.lastKo;
+    if (!clip) return;
+    live.current.replay = { clip, i: 0, acc: 0, slowmo: 0, renderer: new FightRenderer() };
+    setReplaying(true);
+  }
 
   function rematch() {
     match.current = newMatch(aiOn, level, pace);
+    stopReplay();
     queue.current = [];
     setHud(readHud(match.current));
     release();
@@ -366,12 +481,43 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
           </div>
           <div class={s.canvasWrap}>
             <canvas ref={canvasRef} class={s.canvas} />
+            {/* Over the top of the arena, so the text and the fight are in view together. */}
+            <div ref={promptRef} class={`${s.prompt} ${defense ? s.defending : ''}`} aria-live="polite">
+              {!typing ? (
+                <span class={s.meta}>Typing is off</span>
+              ) : over ? (
+                <span class={s.meta}>Fight over</span>
+              ) : (
+                <>
+                  <span class={s.tag}>
+                    {defense
+                      ? `Defend · next ${DEFENSE_CHARS} letters · clean = dodge`
+                      : `${hud.counterReady ? 'Counter ready' : 'Attack'} · ${MOVES[a.move].name}`}
+                  </span>
+                  <FightPrompt
+                    text={upcoming(match.current.line)}
+                    pos={a.session.pos + (defense?.session.pos ?? 0)}
+                  />
+                </>
+              )}
+            </div>
+            {!over && <StyleMeter points={hud.style} />}
             {hud.callout && !over && (
               <div class={s.callout} key={hud.callout} aria-hidden="true">
                 {hud.callout}
               </div>
             )}
-            {over && (
+            {over && replaying && (
+              <>
+                <div class={s.callout} aria-live="polite">
+                  Replay
+                </div>
+                <Button variant="ghost" class={s.skip} onClick={stopReplay}>
+                  Skip replay
+                </Button>
+              </>
+            )}
+            {over && !replaying && (
               <div class={s.result} role="dialog" aria-label="Fight over">
                 <strong class={s.resultTitle}>Game over</strong>
                 <dl class={`${s.stats} num`}>
@@ -386,6 +532,10 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
                   <div>
                     <dt>Best combo</dt>
                     <dd>{match.current.maxCombo}</dd>
+                  </div>
+                  <div>
+                    <dt>Best style</dt>
+                    <dd>{styleRank(match.current.bestStyle) ?? '–'}</dd>
                   </div>
                   <div>
                     <dt>Accuracy</dt>
@@ -403,30 +553,13 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
                 <Button variant="primary" ref={rematchRef} onClick={rematch}>
                   Play again
                 </Button>
+                {match.current.lastKo && (
+                  <Button variant="ghost" onClick={watchLastKo}>
+                    Watch your last K.O.
+                  </Button>
+                )}
                 <span class={s.meta}>Enter to play again · Esc for the menu</span>
               </div>
-            )}
-          </div>
-          <div class={`${s.prompt} ${defense ? s.defending : ''}`} aria-live="polite">
-            {!typing ? (
-              <span class={s.meta}>Typing is off</span>
-            ) : over ? (
-              <span class={s.meta}>Fight over</span>
-            ) : (
-              <>
-                <span class={s.tag}>
-                  {defense ? 'Defend' : hud.counterReady ? 'Counter ready' : 'Attack'}
-                </span>
-                {(() => {
-                  const p = paragraph(match.current.line, a.session.pos + (defense?.session.pos ?? 0));
-                  return <TypingText target={p.target} pos={p.pos} typed={p.typed} missed={NO_MISSES} />;
-                })()}
-                <span class={s.meta}>
-                  {defense
-                    ? `Type the next ${DEFENSE_CHARS} letters before the strike lands · clean = dodge and counter · with a typo = block`
-                    : `${MOVES[a.move].name} · charge ${Math.round((a.session.pos / a.word.length) * 100)}% · accuracy ${Math.round(player.accuracy * 100)}%`}
-                </span>
-              </>
             )}
           </div>
         </div>
@@ -469,7 +602,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
             />
             <p class={s.hint}>
               Practice: a sparring dummy that never hits back. Relaxed: the AI charges more slowly and rests
-              longer between attacks.
+              longer between attacks. Press Tab to jump over the enemy.
             </p>
             <Button variant="ghost" onClick={rematch}>
               Restart fight
@@ -533,6 +666,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
                   ))}
                   <Button onClick={() => manual({ fighter: attacker, kind: 'block' })}>Block</Button>
                   <Button onClick={() => manual({ fighter: attacker, kind: 'dodge' })}>Dodge</Button>
+                  <Button onClick={() => manual({ fighter: attacker, kind: 'jump' })}>Jump over</Button>
                 </div>
               </section>
 
@@ -581,6 +715,7 @@ function readHud(m: Match): Hud {
     score: m.score,
     kos: m.kos,
     tier: m.tier,
+    style: Math.ceil(m.style.points / 5) * 5,
     tick: m.sim.tick,
     counterReady: p.counter > 0,
     callout: m.callout && m.sim.tick < m.callout.until ? m.callout.text : null,
@@ -597,6 +732,7 @@ function sameHud(a: Hud, b: Hud) {
     a.score === b.score &&
     a.kos === b.kos &&
     a.tier === b.tier &&
+    a.style === b.style &&
     a.counterReady === b.counterReady &&
     a.callout === b.callout
   );
@@ -660,6 +796,56 @@ function HpBar({
       <span class={`${s.combo} num`} aria-label={`${label} combo`}>
         {combo >= 2 ? `×${combo}` : ''}
       </span>
+    </div>
+  );
+}
+
+/** The style rank in the arena corner: the letter pops when it changes, the bar fills toward the next rank. */
+function StyleMeter({ points }: { points: number }) {
+  const rank = styleRank(points);
+  if (!rank) return null;
+  return (
+    <div class={s.style} data-rank={rank} aria-hidden="true">
+      <span class={s.styleRank} key={rank}>
+        {rank}
+      </span>
+      <div class={s.styleTrack}>
+        <div class={s.styleFill} style={{ width: `${rankProgress(points) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The word to type, big and bold over the fight, with the next letter in a filled box and the following word small,
+ * so a glance between strikes is enough. `pos` counts from the start of `text`; typed letters stay, dimmed.
+ */
+function FightPrompt({ text, pos }: { text: string; pos: number }) {
+  let at = 0;
+  const words = text.split(' ').map((w) => {
+    const start = at;
+    at += w.length + 1;
+    return { w, start };
+  });
+  // The caret's word: its trailing space belongs to it, so finishing a word means typing that space too.
+  let cur = 0;
+  while (cur + 1 < words.length && words[cur + 1]!.start <= pos) cur++;
+  const { w, start } = words[cur]!;
+  const next = words[cur + 1]?.w;
+  return (
+    <div class={s.chip} aria-hidden="true">
+      <span class={s.word}>
+        {[...w, ' '].map((ch, j) => {
+          const i = start + j;
+          const cls = i < pos ? s.typed : i === pos ? s.caret : undefined;
+          return (
+            <span key={j} class={cls}>
+              {ch === ' ' ? ' ' : ch}
+            </span>
+          );
+        })}
+      </span>
+      {next && <span class={s.nextWord}>{next}</span>}
     </div>
   );
 }

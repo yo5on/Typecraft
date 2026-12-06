@@ -46,6 +46,8 @@ export interface MoveDef {
   /** Freeze frames on impact, for both fighters. */
   hitstop: number;
   heavy: boolean;
+  /** Upward speed, m/s, given to a grounded foe this hits: a launcher, starting a juggle. Not scaled by power. */
+  launch?: number;
   /** Typing: words with at least this many letters pick this move (the highest match wins). Infinity: never by
    * length alone (flying moves, see `moveForWord`). */
   minLetters: number;
@@ -160,6 +162,7 @@ export const MOVES = {
     hitRadius: 0.1,
     damage: 13,
     knockback: { x: 1.6, y: 4.5 },
+    launch: 3.4,
     hitstun: 24,
     hitstop: 8,
     heavy: true,
@@ -296,6 +299,17 @@ export const DODGE = pose({
   head: -0.12,
   handF: v(0.14, 1.4),
   handB: v(0.04, 1.33),
+});
+
+/** Jumping over the foe: knees tucked high so the feet clear its head, hands kept up. */
+export const JUMP = pose({
+  hip: v(0, 0.8),
+  lean: 0.3,
+  head: 0.2,
+  handF: v(0.28, 1.36),
+  handB: v(0.18, 1.3),
+  footF: v(0.22, 0.42),
+  footB: v(-0.12, 0.36),
 });
 
 /** Words at least this long may take off into a flying attack. */

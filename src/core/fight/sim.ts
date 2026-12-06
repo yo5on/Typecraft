@@ -2,6 +2,7 @@ import { sweepHit, type HurtZone } from './collision';
 import type { Weapon } from './gauntlet';
 import {
   DODGE,
+  JUMP,
   GUARD,
   MOVES,
   REACTIONS,
@@ -45,7 +46,8 @@ export const WEAPON_REACH: Record<Weapon, number> = { stick: 0.6, axe: 0.62, swo
  */
 const STANDOFF = 0.6;
 /** Reach past the fist for this move: only lead-hand strikes swing the weapon. */
-const reachOf = (f: FighterState, limb: Limb = 'handF') => (f.weapon && limb === 'handF' ? WEAPON_REACH[f.weapon] : 0);
+const reachOf = (f: FighterState, limb: Limb = 'handF') =>
+  f.weapon && limb === 'handF' ? WEAPON_REACH[f.weapon] : 0;
 const fightGap = (a: FighterState, b: FighterState) => GAP + STANDOFF * Math.max(reachOf(a), reachOf(b));
 const WALK_SPEED = 1.4;
 const STEP_TRIGGER = 0.12;
@@ -82,6 +84,18 @@ const FLINCH_POSE = 0.5;
 const FLINCH_BODY = 0.1;
 const FLINCH_TICKS = 12;
 const LIGHT_PUSH = 0.15;
+/** Juggles: gravity on a launched fighter, the upward pop each hit in the air gives (finisher, letter), and
+ * how much weaker every further air hit pops, so a juggle always comes down. */
+const GRAVITY = 9.8;
+const AIR_POP = 2.6;
+const LIGHT_AIR_POP = 1.1;
+const POP_DECAY = 0.75;
+/** Jumping over the foe: take-off speed (peak about 1.4 m, so tucked knees clear its head) and the time in the
+ * air that follows from it. */
+const JUMP_VY = 5.2;
+const JUMP_TICKS = Math.round(((2 * JUMP_VY) / GRAVITY) * TICK_HZ);
+/** Ticks a juggled fighter stays down after landing. */
+const LAND_STUN = 14;
 /** Attacks typed while busy wait here; extras beyond this are dropped. */
 export const QUEUE_MAX = 3;
 
@@ -103,6 +117,8 @@ export type Action =
   | { kind: 'hitstun'; t: number; dur: number; zone: HurtZone; strength: number }
   | { kind: 'block'; t: number; dur: number }
   | { kind: 'dodge'; t: number }
+  /** Hopping over the foe: x travels from `from` to `to` over the flight; height comes from y/vy. */
+  | { kind: 'jump'; t: number; from: number; to: number }
   | { kind: 'ko' };
 
 /** A planted foot (world x) and, while stepping, where the step started. */
@@ -122,6 +138,11 @@ export interface FighterState {
   id: FighterId;
   x: number;
   vx: number;
+  /** Height of the root off the ground while launched, and its vertical speed. */
+  y: number;
+  vy: number;
+  /** Hits taken since leaving the ground. */
+  juggled: number;
   facing: 1 | -1;
   hp: number;
   action: Action;
@@ -166,6 +187,10 @@ export type FightEvent =
       counter: boolean;
       /** A per-letter flurry hit. */
       light: boolean;
+      /** This hit launched a grounded foe into the air. */
+      launch: boolean;
+      /** Hits taken in the current juggle including this one; 0 on the ground. */
+      air: number;
     }
   | { kind: 'block'; fighter: FighterId; at: Vec; damage: number; dir: 1 | -1 }
   | { kind: 'evade'; fighter: FighterId }
@@ -195,7 +220,9 @@ export type FightInput =
   /** Raise (or keep holding) the guard for BLOCK_TICKS. Only from idle or an existing block. */
   | { fighter: FighterId; kind: 'block' }
   /** Step back out of reach. Only from idle or a block. */
-  | { fighter: FighterId; kind: 'dodge' };
+  | { fighter: FighterId; kind: 'dodge' }
+  /** Jump over the foe and land on its far side. Only from idle or a block, on the ground. */
+  | { fighter: FighterId; kind: 'jump' };
 
 function createFighter(id: FighterId, gap: number): FighterState {
   const facing = id === 0 ? 1 : -1;
@@ -205,6 +232,9 @@ function createFighter(id: FighterId, gap: number): FighterState {
     id,
     x,
     vx: 0,
+    y: 0,
+    vy: 0,
+    juggled: 0,
     facing,
     hp: MAX_HP,
     action: { kind: 'idle' },
@@ -289,6 +319,17 @@ function applyInput(s: FightState, i: FightInput) {
       f.action = { kind: 'dodge', t: 0 };
       f.vx = -f.facing * DODGE_SPEED;
       break;
+    case 'jump': {
+      const o = s.fighters[1 - f.id]!;
+      if (!free || f.y > 0 || o.ragdoll) break;
+      const edge = ARENA_HALF - 0.4;
+      const to = Math.max(-edge, Math.min(edge, o.x + f.facing * fightGap(f, o)));
+      f.action = { kind: 'jump', t: 0, from: f.x, to };
+      f.vx = 0;
+      f.vy = JUMP_VY;
+      f.y = 0.001; // airborne from this tick, so gravity takes over
+      break;
+    }
   }
 }
 
@@ -331,7 +372,9 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
     stepRagdoll(f.ragdoll);
     return;
   }
-  f.facing = o.x >= f.x ? 1 : -1;
+  // Turn to face the foe only when free: a strike or a jump keeps its direction, and a crossed fighter turns
+  // round (an instant mirror, like 2D fighting games) once it is done.
+  if (f.action.kind !== 'attack' && f.action.kind !== 'jump') f.facing = o.x >= f.x ? 1 : -1;
   if (f.counter > 0) f.counter--;
 
   const idle = idlePose(s.tick, f);
@@ -359,12 +402,18 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
     const r = (a.t < 3 ? a.t / 3 : Math.exp(-(a.t - 3) / (a.dur * 0.35))) * a.strength;
     target = lerpPose(idle, REACTIONS[a.zone], r);
     follow = 0.5;
-    if (a.t >= a.dur) f.action = { kind: 'idle' };
+    // A juggled fighter can't recover in the air.
+    if (a.t >= a.dur && f.y <= 0) f.action = { kind: 'idle' };
   } else if (a.kind === 'block') {
     a.t++;
     target = lerpPose(idle, GUARD, Math.min(1, a.t / BLOCK_UP));
     follow = 0.3;
     if (a.t >= a.dur) f.action = { kind: 'idle' };
+  } else if (a.kind === 'jump') {
+    a.t++;
+    f.x = lerp(a.from, a.to, easeInOut(a.t / JUMP_TICKS));
+    target = lerpPose(idle, JUMP, Math.sin(Math.PI * Math.min(1, a.t / JUMP_TICKS)) ** 0.5);
+    follow = 0.4;
   } else if (a.kind === 'dodge') {
     a.t++;
     target = lerpPose(idle, DODGE, Math.sin(Math.PI * Math.min(1, a.t / DODGE_TICKS)) ** 0.6);
@@ -411,8 +460,20 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
   f.x += f.vx * DT;
   f.vx *= 0.86;
   if (Math.abs(f.vx) < 0.02) f.vx = 0;
+  if (f.y > 0 || f.vy > 0) {
+    f.vy -= GRAVITY * DT;
+    f.y += f.vy * DT;
+    if (f.y <= 0) {
+      f.y = 0;
+      f.vy = 0;
+      f.juggled = 0;
+      if (f.action.kind === 'jump') f.action = { kind: 'idle' };
+      if (f.action.kind === 'hitstun') f.action.dur = f.action.t + LAND_STUN;
+    }
+  }
   let walked = 0;
-  if (f.action.kind === 'idle' && !o.ragdoll) {
+  // Hold position under a jumper, or the footwork would back away and the jump would never cross over.
+  if (f.action.kind === 'idle' && !o.ragdoll && o.action.kind !== 'jump') {
     const err = Math.abs(o.x - f.x) - fightGap(f, o);
     if (Math.abs(err) > 0.02) walked = Math.sign(err) * Math.min(Math.abs(err) / 2, WALK_SPEED * DT);
     f.x += f.facing * walked;
@@ -428,7 +489,8 @@ function endAttack(f: FighterState) {
 }
 
 function keepApart(a: FighterState, b: FighterState) {
-  if (a.ragdoll || b.ragdoll) return;
+  // A jumper passes over the foe, so they may overlap and cross.
+  if (a.ragdoll || b.ragdoll || a.action.kind === 'jump' || b.action.kind === 'jump') return;
   const dx = b.x - a.x;
   if (Math.abs(dx) >= MIN_GAP) return;
   const push = (MIN_GAP - Math.abs(dx)) / 2;
@@ -528,7 +590,7 @@ function solveFighter(f: FighterState): Joints {
   }
   // The pelvis drops a little while a foot is in the air, so steps carry weight.
   if (dip) p.hip = v(p.hip.x, p.hip.y - dip);
-  return toWorld(solvePose(p), f.x, f.facing);
+  return toWorld(solvePose(p), f.x, f.facing, f.y);
 }
 
 function resolveHits(s: FightState) {
@@ -614,6 +676,14 @@ function resolveHits(s: FightState) {
       o.flinch = { zone, t: 0 };
       if (Math.abs(o.vx) < LIGHT_PUSH) o.vx = f.facing * LIGHT_PUSH;
     } else o.queue = [];
+    // Airborne foes are popped back up a little less each hit; a launcher lifts a grounded one.
+    const launch = !light && o.y <= 0 && o.hp > 0 && !!m.launch;
+    if (o.y > 0 || launch) {
+      o.vy = launch ? m.launch! : Math.max(o.vy, (light ? LIGHT_AIR_POP : AIR_POP) * POP_DECAY ** o.juggled);
+      o.y = Math.max(o.y, 0.001); // off the ground from this tick, so gravity takes over
+      o.juggled++;
+    }
+    const air = o.juggled;
     // Longer strings hit harder on screen: a little extra freeze every second hit. Letter hits barely pause.
     s.hitstop = Math.max(
       s.hitstop,
@@ -631,6 +701,8 @@ function resolveHits(s: FightState) {
       combo: f.combo,
       counter,
       light,
+      launch,
+      air,
     });
     if (o.hp > 0) {
       if (light) continue;

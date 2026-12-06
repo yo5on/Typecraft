@@ -36,6 +36,8 @@ describe('weapons', () => {
     expect(lands(ready, { fighter: 1, kind: 'attack', move: 'jab' })).toBe(true);
     expect(lands(ready, { fighter: 0, kind: 'attack', move: 'jab' })).toBe(true);
     // Same spacing and no step-in, but the weapon gone once the swing started: the bare fist falls short.
-    expect(lands(ready, { fighter: 1, kind: 'attack', move: 'jab' }, (x) => (x.fighters[1].weapon = null))).toBe(false);
+    expect(
+      lands(ready, { fighter: 1, kind: 'attack', move: 'jab' }, (x) => (x.fighters[1].weapon = null)),
+    ).toBe(false);
   });
 });

@@ -61,7 +61,8 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
       f.setAttribute('autocomplete', 'off');
       f.spellcheck = false;
       // 16px stops iOS zooming in on focus.
-      f.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;resize:none';
+      f.style.cssText =
+        'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;resize:none';
       const SENTINEL = ' '; // lets Backspace fire an input event on an otherwise empty field
       f.value = SENTINEL;
       f.addEventListener('input', (e) => {
@@ -73,7 +74,8 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
       });
       document.body.append(f);
       onTap = (e) => {
-        if (!(e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog')) f.focus();
+        if (!(e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog'))
+          f.focus();
       };
       addEventListener('click', onTap);
       f.focus();

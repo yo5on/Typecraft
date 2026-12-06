@@ -343,11 +343,13 @@ describe('animation smoothness', () => {
       const ai = new FightAi(1, 'hard', seed);
       let s = createFight({ gap: 2.6 });
       while (s.winner === null && s.tick < 60 * 120) {
+        const facing = s.fighters.map((f) => f.facing);
         s = step(s, [...player(s), ...ai.think(s)]);
         for (const f of s.fighters) {
           const a = f.action;
           const fast =
             f.ragdoll ||
+            f.facing !== facing[f.id] || // turning round after a jump over: an intended mirror
             (a.kind === 'attack' && a.t < MOVES[a.move].windupTicks + MOVES[a.move].strikeTicks + 2) ||
             (a.kind === 'hitstun' && a.t < 5) ||
             Math.abs(f.vx) > 1;

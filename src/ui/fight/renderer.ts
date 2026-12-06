@@ -5,6 +5,7 @@ import { BONE_LIST, JOINTS, lerpV, type Joints, type Vec } from '../../core/figh
 import { attackInfo, type FighterId, type FighterState, type FightState } from '../../core/fight/sim';
 import { seededRng } from '../../core/textgen/generate';
 import { FIGHTER_COLORS, toScreen, type Camera, type FighterView, type Particle, type Skin } from './skin';
+import type { Arena } from './arenas';
 import { asciiSkin } from './skins/ascii';
 import { classicSkin } from './skins/classic';
 import { doodleSkin } from './skins/doodle';
@@ -22,7 +23,17 @@ export interface RenderOptions {
   /** Body colour overrides per fighter, e.g. a stronger enemy. */
   colors?: Partial<Record<FighterId, string>>;
   weapons?: Partial<Record<FighterId, Weapon | null>>;
+  /** Scenery behind the fight; skins with their own scenery (ASCII) ignore it. */
+  arena?: Arena;
+  /** Share of the canvas height (0–1) covered from the top by overlaid text; the fighters are framed below it. */
+  top?: number;
 }
+
+/** The floor line, as a share of the canvas height from the top. */
+export const GROUND = 0.86;
+/** Pixels per metre: 2.6 m of height below any overlaid text (`top`, 0–1), and at least 3.6 m of width (tall phone
+ * arenas). */
+export const cameraScale = (w: number, h: number, top: number) => Math.min((h * (1 - top)) / 2.6, w / 3.6);
 
 const TRAIL_LEN = 10;
 /** Impact frame: a few ticks of inverted picture on big hits, at most once per this many ticks (≤ 3 per second). */
@@ -184,15 +195,16 @@ export class FightRenderer {
     const t = s.tick + alpha;
     const cam: Camera = {
       cx: this.camX,
-      scale: (h / 2.6) * (1 + 0.07 * this.punch * o.shake),
+      scale: cameraScale(w, h, o.top ?? 0) * (1 + 0.07 * this.punch * o.shake),
       w,
       h,
-      groundY: h * 0.86,
+      groundY: h * GROUND,
       ox: amp * Math.sin(t * 2.9) * Math.cos(t * 1.3),
       oy: amp * Math.cos(t * 3.7),
     };
     ctx.save();
-    o.skin.background(ctx, cam, s.tick);
+    if (o.arena && !o.skin.ownScenery) o.arena.draw(ctx, cam, s.tick);
+    else o.skin.background(ctx, cam, s.tick);
     for (const p of this.particles) if (p.kind === 'dust') o.skin.particle(ctx, cam, p);
 
     // The attacker is drawn last so its strike overlaps the defender.
