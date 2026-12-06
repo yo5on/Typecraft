@@ -35,6 +35,18 @@ describe('online versus', () => {
     expect(JSON.parse(JSON.stringify(guest.sim))).toEqual(JSON.parse(JSON.stringify(host.sim)));
   });
 
+  it('holds the fight for both while either tab is hidden', () => {
+    const guest = new VersusGuest();
+    const host = new VersusHost((m) => guest.receive(m));
+    host.receive({ t: 'away', on: true });
+    expect([host.paused, guest.paused]).toEqual([true, true]);
+    host.setAway(0, true);
+    host.receive({ t: 'away', on: false });
+    expect([host.paused, guest.paused]).toEqual([true, true]);
+    host.setAway(0, false);
+    expect([host.paused, guest.paused]).toEqual([false, false]);
+  });
+
   it('drops guest inputs that could cheat or break the sim', () => {
     expect(
       sanitizeGuest([

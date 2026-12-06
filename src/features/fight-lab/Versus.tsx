@@ -37,6 +37,7 @@ interface Hud {
   hp: [number, number];
   combo: [number, number];
   winner: FightState['winner'];
+  paused: boolean;
 }
 
 function newTyping(me: FighterId) {
@@ -49,7 +50,7 @@ export function Versus() {
   const promptRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'lobby' });
   const [code, setCode] = useState('');
-  const [hud, setHud] = useState<Hud>({ hp: [MAX_HP, MAX_HP], combo: [0, 0], winner: null });
+  const [hud, setHud] = useState<Hud>({ hp: [MAX_HP, MAX_HP], combo: [0, 0], winner: null, paused: false });
   const [, rerender] = useState(0);
 
   const net = useRef({
@@ -77,7 +78,7 @@ export function Versus() {
     n.renderer = new FightRenderer();
     n.queue = [];
     n.outbox = [];
-    setHud({ hp: [MAX_HP, MAX_HP], combo: [0, 0], winner: null });
+    setHud((h) => ({ hp: [MAX_HP, MAX_HP], combo: [0, 0], winner: null, paused: h.paused }));
   }
 
   function bind(conn: DataConnection) {
@@ -196,7 +197,7 @@ export function Versus() {
     let raf = 0;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      acc += Math.min(0.1, (now - last) / 1000);
+      acc = n.host?.paused ? 0 : acc + Math.min(0.1, (now - last) / 1000);
       last = now;
       while (acc >= TICK) {
         tick();
@@ -218,30 +219,41 @@ export function Versus() {
         weapons: {},
       });
       const [a, b] = st.fighters;
+      const paused = (n.host ?? n.guest)?.paused ?? false;
       setHud((h) =>
         h.hp[0] === a.hp &&
         h.hp[1] === b.hp &&
         h.combo[0] === a.combo &&
         h.combo[1] === b.combo &&
-        h.winner === st.winner
+        h.winner === st.winner &&
+        h.paused === paused
           ? h
-          : { hp: [a.hp, b.hp], combo: [a.combo, b.combo], winner: st.winner },
+          : { hp: [a.hp, b.hp], combo: [a.combo, b.combo], winner: st.winner, paused },
       );
     };
     raf = requestAnimationFrame(frame);
     const unlock = () => n.sfx.unlock();
     addEventListener('keydown', unlock, true);
+    addEventListener('pointerdown', unlock, true);
+    // Hold the fight for both players while either has the tab hidden.
+    const onVisibility = () => {
+      if (n.host) n.host.setAway(0, document.hidden);
+      else if (n.conn?.open) n.conn.send({ t: 'away', on: document.hidden } satisfies NetMsg);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('keydown', unlock, true);
+      removeEventListener('pointerdown', unlock, true);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [fighting]);
 
   const n = net.current;
   const over = hud.winner !== null;
   const player = n.typing.player;
-  useTypingKeys(fighting && !over, {
+  const tapToType = useTypingKeys(fighting && !over && !hud.paused, {
     onKey: (key, t) => {
       const out = key === ' ' ? [{ fighter: n.me, kind: 'jump' as const }] : player.key(key, t);
       (n.host ? n.queue : n.outbox).push(...out);
@@ -282,9 +294,17 @@ export function Versus() {
               <div ref={promptRef} class={`${s.prompt} ${defense ? s.defending : ''}`} aria-live="polite">
                 {over || phase.kind === 'left' ? (
                   <span class={s.meta}>Fight over</span>
+                ) : hud.paused ? (
+                  <span class={s.meta}>Paused · waiting for both players to come back to the tab</span>
                 ) : (
                   <>
-                    <span class={s.tag}>{defense ? `Defend · next ${DEFENSE_CHARS} letters` : 'Attack'}</span>
+                    <span class={s.tag}>
+                      {tapToType
+                        ? 'Tap here to type'
+                        : defense
+                          ? `Defend · next ${DEFENSE_CHARS} letters`
+                          : 'Attack'}
+                    </span>
                     <FightPrompt
                       text={upcoming(n.typing.line)}
                       pos={player.attack.session.pos + (defense?.session.pos ?? 0)}

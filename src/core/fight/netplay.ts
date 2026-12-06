@@ -1,5 +1,5 @@
 import { MOVE_IDS, type MoveId } from './moves';
-import { createFight, step, type FightInput, type FightState } from './sim';
+import { createFight, step, type FighterId, type FightInput, type FightState } from './sim';
 import { SPECIAL_POWER } from './typingAttack';
 
 /**
@@ -13,7 +13,11 @@ export type NetMsg =
   | { t: 'tick'; inputs: FightInput[] }
   | { t: 'sync'; sim: FightState }
   /** Guest → host: inputs typed since the last message. */
-  | { t: 'in'; inputs: FightInput[] };
+  | { t: 'in'; inputs: FightInput[] }
+  /** Guest → host: the guest's tab is hidden (or back). */
+  | { t: 'away'; on: boolean }
+  /** Host → guest: the fight is on hold because someone's tab is hidden. */
+  | { t: 'paused'; on: boolean };
 
 export const SYNC_TICKS = 30;
 /** Fighters start in striking range, like the solo fight. */
@@ -64,11 +68,23 @@ export function sanitizeGuest(raw: unknown): FightInput[] {
 export class VersusHost {
   sim = createFight({ gap: VERSUS_GAP });
   private pending: FightInput[] = [];
+  /** Whose tab is hidden; the fight holds while either is. */
+  private away: [boolean, boolean] = [false, false];
 
   constructor(private readonly send: (m: NetMsg) => void) {}
 
+  get paused() {
+    return this.away[0] || this.away[1];
+  }
+
+  setAway(fighter: FighterId, on: boolean) {
+    this.away[fighter] = on;
+    this.send({ t: 'paused', on: this.paused });
+  }
+
   receive(m: NetMsg) {
     if (m?.t === 'in') this.pending = [...this.pending, ...sanitizeGuest(m.inputs)].slice(-MAX_IN);
+    else if (m?.t === 'away') this.setAway(1, m.on === true);
   }
 
   restart() {
@@ -89,9 +105,11 @@ export class VersusHost {
 export class VersusGuest {
   sim = createFight({ gap: VERSUS_GAP });
   private buffer: NetMsg[] = [];
+  paused = false;
 
   receive(m: NetMsg) {
-    if (m?.t === 'start') {
+    if (m?.t === 'paused') this.paused = m.on === true;
+    else if (m?.t === 'start') {
       this.sim = createFight({ gap: VERSUS_GAP });
       this.buffer = [];
     } else if (m?.t === 'tick' || m?.t === 'sync') this.buffer.push(m);

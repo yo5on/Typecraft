@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 export interface TypingKeyHandlers {
   /** A character key, Backspace, or "Dead" (a dead key from a non-US layout). */
@@ -16,6 +16,7 @@ export interface TypingKeyHandlers {
 export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
   const ref = useRef(handlers);
   ref.current = handlers;
+  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     if (!active) return;
@@ -73,9 +74,13 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
         else for (const ch of v.slice(SENTINEL.length)) if (ch !== '\n') ref.current.onKey(ch, t);
       });
       document.body.append(f);
+      f.addEventListener('focus', () => setFocused(true));
+      f.addEventListener('blur', () => setFocused(false));
       onTap = (e) => {
-        if (!(e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog'))
-          f.focus();
+        if ((e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog')) return;
+        // Android keeps the field focused after its keyboard is dismissed; refocusing brings the keyboard back.
+        f.blur();
+        f.focus();
       };
       addEventListener('click', onTap);
       f.focus();
@@ -87,9 +92,13 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
     return () => {
       if (onTap) removeEventListener('click', onTap);
       field?.remove();
+      setFocused(false);
       removeEventListener('keydown', onKeyDown, { capture: true });
       removeEventListener('keyup', onKeyUp, { capture: true });
       removeEventListener('blur', onBlur);
     };
   }, [active]);
+
+  /** Touch screens only: true while the on-screen keyboard field is not focused, so the page can say "tap to type". */
+  return active && !focused && matchMedia('(pointer: coarse)').matches;
 }
