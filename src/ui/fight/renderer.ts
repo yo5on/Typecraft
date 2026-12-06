@@ -9,7 +9,7 @@ import { asciiSkin } from './skins/ascii';
 import { classicSkin } from './skins/classic';
 import { doodleSkin } from './skins/doodle';
 
-export const SKINS: readonly Skin[] = [classicSkin, doodleSkin, asciiSkin];
+export const SKINS: readonly Skin[] = [doodleSkin, classicSkin, asciiSkin];
 
 export interface RenderOptions {
   skin: Skin;
