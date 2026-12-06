@@ -133,7 +133,14 @@ const GRIP: Record<Weapon, { rest: number; attack: number }> = {
 };
 
 /** Draws a weapon in the lead fist, in world units (metres) along its own axis. */
-export function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: FighterView, weapon: Weapon) {
+export function drawWeapon(
+  ctx: CanvasRenderingContext2D,
+  cam: Camera,
+  f: FighterView,
+  weapon: Weapon,
+  /** Optional hand-drawn wobble: nudges each screen point; `seed` differs per point so they shake independently. */
+  mess?: (p: { x: number; y: number }, seed: number) => { x: number; y: number },
+) {
   const hand = f.joints.handF;
   const g = GRIP[weapon];
   const a = Math.min(1.5, g.rest + (g.attack - g.rest) * (f.swing ?? 0));
@@ -143,20 +150,27 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: Fighte
   const nx = uy * f.facing;
   const ny = -ux * f.facing;
   /** Point k metres along the weapon from the fist, and j metres to its edge side. */
-  const P = (k: number, j = 0) => toScreen(cam, { x: hand.x + ux * k + nx * j, y: hand.y + uy * k + ny * j });
+  let seed = 0;
+  const P = (k: number, j = 0) => {
+    const p = toScreen(cam, { x: hand.x + ux * k + nx * j, y: hand.y + uy * k + ny * j });
+    return mess ? mess(p, seed++) : p;
+  };
   const flash = f.flash > 0.5;
   const px = cam.scale;
 
   const line = (k0: number, k1: number, width: number, color: string) => {
-    const p = P(k0);
-    const q = P(k1);
     ctx.strokeStyle = flash ? '#ffffff' : color;
-    ctx.lineWidth = width * px;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(q.x, q.y);
-    ctx.stroke();
+    // A messy pen goes over the line a second time, thinner and a bit off.
+    for (const w of mess ? [width, width * 0.5] : [width]) {
+      const p = P(k0);
+      const q = P(k1);
+      ctx.lineWidth = w * px;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+    }
   };
   const shape = (pts: { x: number; y: number }[], fill: string, edge: string) => {
     ctx.fillStyle = flash ? '#ffffff' : fill;
@@ -167,6 +181,13 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, cam: Camera, f: Fighte
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    if (mess) {
+      // Second, looser outline pass.
+      ctx.beginPath();
+      pts.map((p) => mess(p, seed++)).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+    }
   };
 
   if (weapon === 'sword') {

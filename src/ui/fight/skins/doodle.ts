@@ -9,6 +9,9 @@ const HIT_INK = '#d8282b';
 const BOIL = 4;
 /** Drawn this much smaller than the sim body, shrunk toward the ground so the feet stay planted. Hitboxes keep full size. */
 const SIZE = 0.85;
+/** Upper body slides down toward the pelvis by this share of the torso, for a stubbier figure. Drawing only. */
+const SHORT_TORSO = 0.25;
+const UPPER = new Set(['chest', 'neck', 'head', 'elbowF', 'elbowB', 'handF', 'handB']);
 
 /** Deterministic noise in [-1, 1]: same frame and seed always wobble the same way, so a paused fight holds still. */
 function noise(frame: number, seed: number) {
@@ -68,9 +71,15 @@ export const doodleSkin: Skin = {
   background: classicSkin.background,
 
   fighter(ctx, cam, view) {
-    const base = view.joints.pelvis.x;
+    const { pelvis, chest } = view.joints;
+    const base = pelvis.x;
+    const dx = (chest.x - pelvis.x) * SHORT_TORSO;
+    const dy = (chest.y - pelvis.y) * SHORT_TORSO;
     const joints = Object.fromEntries(
-      Object.entries(view.joints).map(([k, p]) => [k, { x: base + (p.x - base) * SIZE, y: p.y * SIZE }]),
+      Object.entries(view.joints).map(([k, p]) => {
+        const q = UPPER.has(k) ? { x: p.x - dx, y: p.y - dy } : p;
+        return [k, { x: base + (q.x - base) * SIZE, y: q.y * SIZE }];
+      }),
     ) as FighterView['joints'];
     const f = { ...view, joints };
     const frame = Math.floor(f.tick / BOIL);
@@ -90,7 +99,12 @@ export const doodleSkin: Skin = {
     });
     ctx.lineWidth = 0.016 * cam.scale;
     head(ctx, cam, f, frame);
-    if (f.weapon) drawWeapon(ctx, cam, f, f.weapon);
+    const wj = 0.045 * cam.scale;
+    if (f.weapon)
+      drawWeapon(ctx, cam, f, f.weapon, (p, seed) => ({
+        x: p.x + noise(frame, 200 + seed * 2) * wj,
+        y: p.y + noise(frame, 201 + seed * 2) * wj,
+      }));
   },
 
   // Effects match the classic look; only the figures are scribbled.
