@@ -27,7 +27,7 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') held.add(e.code);
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest('input, textarea, select, [contenteditable], dialog')) return;
+      if (el !== field && el?.closest('input, textarea, select, [contenteditable], dialog')) return;
       const h = ref.current;
 
       if (e.key === 'Escape') {
@@ -49,11 +49,42 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
         if (!e.repeat) h.onKey(e.key, e.timeStamp || performance.now(), shift);
       }
     };
+    // Touch screens: a hidden field, focused on tap, opens the on-screen keyboard.
+    // Android keyboards send keydown "Unidentified", so read what lands in the field instead.
+    let field: HTMLTextAreaElement | null = null;
+    let onTap: ((e: Event) => void) | null = null;
+    if (matchMedia('(pointer: coarse)').matches) {
+      const f = (field = document.createElement('textarea'));
+      f.setAttribute('aria-label', 'Typing input');
+      f.setAttribute('autocapitalize', 'off');
+      f.setAttribute('autocorrect', 'off');
+      f.setAttribute('autocomplete', 'off');
+      f.spellcheck = false;
+      // 16px stops iOS zooming in on focus.
+      f.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;resize:none';
+      const SENTINEL = ' '; // lets Backspace fire an input event on an otherwise empty field
+      f.value = SENTINEL;
+      f.addEventListener('input', (e) => {
+        const v = f.value;
+        f.value = SENTINEL;
+        const t = e.timeStamp || performance.now();
+        if (v.length < SENTINEL.length) ref.current.onKey('Backspace', t);
+        else for (const ch of v.slice(SENTINEL.length)) if (ch !== '\n') ref.current.onKey(ch, t);
+      });
+      document.body.append(f);
+      onTap = (e) => {
+        if (!(e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog')) f.focus();
+      };
+      addEventListener('click', onTap);
+      f.focus();
+    }
     // Capture phase, so this runs before the app-wide Esc handler.
     addEventListener('keydown', onKeyDown, { capture: true });
     addEventListener('keyup', onKeyUp, { capture: true });
     addEventListener('blur', onBlur);
     return () => {
+      if (onTap) removeEventListener('click', onTap);
+      field?.remove();
       removeEventListener('keydown', onKeyDown, { capture: true });
       removeEventListener('keyup', onKeyUp, { capture: true });
       removeEventListener('blur', onBlur);
