@@ -46,7 +46,8 @@ export interface MoveDef {
   /** Freeze frames on impact, for both fighters. */
   hitstop: number;
   heavy: boolean;
-  /** Typing: words with at least this many letters pick this move (the highest match wins). */
+  /** Typing: words with at least this many letters pick this move (the highest match wins). Infinity: never by
+   * length alone (flying moves, see `moveForWord`). */
   minLetters: number;
 }
 
@@ -198,6 +199,64 @@ export const MOVES = {
     heavy: true,
     minLetters: 8,
   },
+  // Flying attacks: a deep crouch, then the whole body leaves the ground (both feet are lifted in the strike
+  // pose, so they follow it and re-plant on landing during recovery).
+  flyingPunch: {
+    id: 'flyingPunch',
+    name: 'Flying punch',
+    limb: 'handF',
+    windup: pose({ hip: v(-0.08, 0.6), lean: 0.35, head: 0.05, handF: v(0.35, 1.2), handB: v(0.25, 0.85) }),
+    strike: pose({
+      hip: v(0.25, 1.15),
+      lean: 0.75,
+      head: -0.2,
+      handF: v(0.95, 1.5),
+      handB: v(0.1, 1.25),
+      footF: v(0.35, 0.55),
+      footB: v(-0.45, 0.6),
+    }),
+    windupTicks: 11,
+    strikeTicks: 6,
+    holdTicks: 4,
+    recoverTicks: 16,
+    lunge: 0.15,
+    arc: v(-0.05, 0.2),
+    hitRadius: 0.11,
+    damage: 13,
+    knockback: { x: 4, y: 2 },
+    hitstun: 26,
+    hitstop: 9,
+    heavy: true,
+    minLetters: Infinity,
+  },
+  flyingKick: {
+    id: 'flyingKick',
+    name: 'Flying kick',
+    limb: 'footF',
+    windup: pose({ hip: v(-0.1, 0.58), lean: 0.3, head: 0.1, handF: v(0.35, 1.2), handB: v(0.3, 0.9) }),
+    strike: pose({
+      hip: v(0.15, 1.25),
+      lean: -0.45,
+      head: 0.35,
+      handF: v(0.35, 1.72),
+      handB: v(0.2, 1.45),
+      footF: v(1.05, 1.1),
+      footB: v(-0.05, 0.75),
+    }),
+    windupTicks: 12,
+    strikeTicks: 6,
+    holdTicks: 4,
+    recoverTicks: 18,
+    lunge: 0.35,
+    arc: v(-0.1, 0.25),
+    hitRadius: 0.12,
+    damage: 16,
+    knockback: { x: 5, y: 2.5 },
+    hitstun: 28,
+    hitstop: 10,
+    heavy: true,
+    minLetters: Infinity,
+  },
 } satisfies Record<string, MoveDef>;
 
 export type MoveId = keyof typeof MOVES;
@@ -239,10 +298,21 @@ export const DODGE = pose({
   handB: v(0.04, 1.33),
 });
 
-/** The move a typed word releases: longer words unlock heavier attacks. */
+/** Words at least this long may take off into a flying attack. */
+export const FLY_FROM = 7;
+
+/**
+ * The move a typed word releases: longer words unlock heavier attacks. About half of the long words (FLY_FROM+
+ * letters) become a flying punch, or a flying kick from 8 letters; the word itself decides, so it always throws
+ * the same move.
+ */
 export function moveForWord(word: string): MoveId {
+  const w = word.trimEnd(); // a typed trailing space is not a letter
+  const n = w.length;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += w.charCodeAt(i);
+  if (n >= FLY_FROM && sum % 2 === 0) return n >= 8 ? 'flyingKick' : 'flyingPunch';
   let best: MoveId = 'jab';
-  const n = word.trimEnd().length; // a typed trailing space is not a letter
   for (const id of MOVE_IDS)
     if (n >= MOVES[id].minLetters && MOVES[id].minLetters >= MOVES[best].minLetters) best = id;
   return best;

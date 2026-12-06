@@ -74,7 +74,17 @@ export function scaleLevel(L: Level, tier: number): Level {
 }
 
 const LIGHT: MoveId[] = ['jab', 'cross'];
-const HEAVY: MoveId[] = ['hook', 'frontKick', 'uppercut', 'roundhouse'];
+// Flying attacks are listed twice, so about half of the heavy attacks take off.
+const HEAVY: MoveId[] = [
+  'hook',
+  'frontKick',
+  'uppercut',
+  'roundhouse',
+  'flyingPunch',
+  'flyingKick',
+  'flyingPunch',
+  'flyingKick',
+];
 /** While charging, the AI throws a letter strike this often (ticks), like a typist hitting keys (~5 a second). */
 const LETTER_TICKS = 12;
 /** Gives up holding a guard against a charge that never comes after this long. */

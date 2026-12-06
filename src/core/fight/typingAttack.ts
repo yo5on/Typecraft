@@ -178,7 +178,9 @@ export class TypingFighter {
  */
 export function wordPickers(words: readonly string[], rng: () => number) {
   const letters = words.filter((w) => /^[a-z]+$/.test(w));
-  const ids = [...MOVE_IDS].sort((a, b) => MOVES[a].minLetters - MOVES[b].minLetters);
+  const ids = MOVE_IDS.filter((id) => Number.isFinite(MOVES[id].minLetters)).sort(
+    (a, b) => MOVES[a].minLetters - MOVES[b].minLetters,
+  );
   const bands = ids.map((id, i) => {
     const max = i + 1 < ids.length ? MOVES[ids[i + 1]!].minLetters : Infinity;
     return letters.filter((w) => w.length >= MOVES[id].minLetters && w.length < max);

@@ -189,7 +189,28 @@ describe('typing integration', () => {
   it('picks heavier moves for longer words', () => {
     expect(moveForWord('a')).toBe('jab');
     expect(moveForWord('word')).toBe('cross');
-    expect(moveForWord('anticipate')).toBe('roundhouse');
+    expect(moveForWord('counters')).toBe('roundhouse');
+    expect(moveForWord('breathe')).toBe('uppercut');
+  });
+
+  it('about half of the long words take off into a flying attack, always the same one per word', () => {
+    expect(moveForWord('fighters')).toBe('flyingKick');
+    expect(moveForWord('fighters ')).toBe('flyingKick');
+    const long = [
+      'breathe',
+      'counters',
+      'fighters',
+      'lightning',
+      'anticipate',
+      'practice',
+      'powerful',
+      'striking',
+    ];
+    const flying = long.filter((w) => moveForWord(w).startsWith('flying'));
+    expect(flying.length).toBeGreaterThan(0);
+    expect(flying.length).toBeLessThan(long.length);
+    for (const w of ['jab', 'word', 'hooks', 'kicker'])
+      expect(moveForWord(w).startsWith('flying')).toBe(false);
   });
 
   it('every correct letter throws a light strike and raises the charge; the last key releases the word', () => {
