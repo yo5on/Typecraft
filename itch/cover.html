@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- itch.io cover (630×500). Render: node itch/render-cover.mjs -->
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: 'Space Grotesk';
+    src: url('../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2');
+    font-weight: 300 700;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2');
+    font-weight: 100 800;
+  }
+  * {
+    margin: 0;
+    box-sizing: border-box;
+  }
+  body {
+    width: 630px;
+    height: 500px;
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 80% 10%, #2a1a10 0%, #111 55%);
+    color: #f5f5f5;
+    font-family: 'Space Grotesk', sans-serif;
+    position: relative;
+  }
+  .mark {
+    position: absolute;
+    left: 44px;
+    top: 44px;
+    width: 132px;
+  }
+  .word {
+    position: absolute;
+    left: 44px;
+    top: 196px;
+    font-size: 84px;
+    font-weight: 700;
+    letter-spacing: -3px;
+    line-height: 1;
+  }
+  .word span {
+    color: #ff8a3d;
+  }
+  .tag {
+    position: absolute;
+    left: 48px;
+    top: 296px;
+    font-size: 25px;
+    color: #cfcfcf;
+  }
+  .tag b {
+    color: #f5f5f5;
+    font-weight: 600;
+  }
+  .typing {
+    position: absolute;
+    left: 44px;
+    right: 44px;
+    bottom: 44px;
+    padding: 18px 22px;
+    border-radius: 14px;
+    background: #1b1b1b;
+    border: 1px solid #2c2c2c;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    color: #6b6b6b;
+  }
+  .typing .done {
+    color: #f5f5f5;
+  }
+  .typing .caret {
+    display: inline-block;
+    width: 3px;
+    height: 24px;
+    background: #ff8a3d;
+    vertical-align: -4px;
+    margin: 0 1px;
+  }
+  .typing .err {
+    color: #ff5a5a;
+    text-decoration: underline;
+  }
+  .badge {
+    position: absolute;
+    right: 44px;
+    top: 52px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: #111;
+    background: #ff8a3d;
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-weight: 700;
+  }
+  .hit {
+    position: absolute;
+    right: 70px;
+    top: 120px;
+    width: 190px;
+    opacity: 0.9;
+  }
+</style>
+
+<svg class="mark" viewBox="0 0 172 172" aria-hidden="true">
+  <rect y="10" width="170" height="160" rx="30" fill="#2a2a2a" />
+  <rect width="170" height="160" rx="30" fill="#111111" stroke="#2c2c2c" />
+  <ellipse cx="66" cy="148" rx="48" ry="5" fill="#2a2a2a" />
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#f5f5f5">
+    <path d="M64 104L80 72M64 104L92 118L100 146M64 104L26 146" stroke-width="13" />
+    <path d="M78 78L62 86L70 66" stroke-width="10" />
+    <path d="M80 72L106 72" stroke-width="13" />
+  </g>
+  <path
+    d="M158 50l8-7M160 72h9M158 94l8 7"
+    fill="none"
+    stroke="#ff8a3d"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <circle cx="86" cy="46" r="14" fill="#f5f5f5" />
+  <rect x="104" y="58" width="44" height="40" rx="10" fill="#b35a1f" />
+  <rect x="104" y="52" width="44" height="40" rx="10" fill="#ff8a3d" />
+  <rect x="110" y="56" width="32" height="28" rx="7" fill="#ffa766" />
+  <path d="M118 63h16M126 63v14" stroke="#111111" stroke-width="5" stroke-linecap="round" />
+</svg>
+
+<div class="badge">FREE · BROWSER</div>
+
+<!-- opponent stickman reeling from a typed hit -->
+<svg class="hit" viewBox="0 0 190 150" aria-hidden="true">
+  <g fill="none" stroke="#8a8a8a" stroke-linecap="round" stroke-linejoin="round" stroke-width="9">
+    <path d="M120 96L104 62M120 96L98 112L92 140M120 96L150 140" />
+    <path d="M106 68L80 58M106 68L84 84" />
+  </g>
+  <circle cx="98" cy="44" r="12" fill="#8a8a8a" />
+  <g stroke="#ff8a3d" stroke-width="5" stroke-linecap="round">
+    <path d="M52 30l14 10M44 54h18M52 78l14-10" />
+  </g>
+  <text x="2" y="22" font-family="JetBrains Mono, monospace" font-size="18" font-weight="700" fill="#ff8a3d">
+    -12
+  </text>
+</svg>
+
+<div class="word">type<span>craft</span></div>
+<div class="tag"><b>Learn touch typing.</b> Then fight with it.</div>
+
+<div class="typing"><span class="done">the quick brown f</span><span class="caret"></span>ox jumps over</div>

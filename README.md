@@ -9,6 +9,8 @@
 
 <div align="center"><samp>**Learn to type. Then fight with it.**</samp></div>
 
+<div align="center"><samp>**Play:** [itch.io](https://yo5on.itch.io/typecraft-learn-touch-typing-then-fight-with-it) · [GitHub Pages](https://yo5on.github.io/Typecraft/)</samp></div>
+
 <samp>Typecraft is a free, browser-based touch-typing trainer in three modes:</samp>
 
 - <samp>**Learn Typing**: a calm, guided course with animated hands, from the home row to code.</samp>
