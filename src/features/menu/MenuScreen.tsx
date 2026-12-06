@@ -38,7 +38,7 @@ export function MenuScreen() {
   return (
     <div class={s.menu} onKeyDown={onKeyDown}>
       <header class={s.top}>
-        <span class={s.wordmark}>TYPECRAFT</span>
+        <img class={s.logo} src="./logo.svg" alt="Typecraft" />
       </header>
 
       <div class={s.content}>

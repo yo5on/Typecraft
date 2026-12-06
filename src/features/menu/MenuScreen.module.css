@@ -14,12 +14,9 @@
   height: 48px;
 }
 
-.wordmark {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-16);
-  letter-spacing: 0.28em;
-  color: var(--accent);
+.logo {
+  display: block;
+  height: 40px;
 }
 
 .content {
