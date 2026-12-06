@@ -7,4 +7,6 @@ import './ui/base.css';
 import './ui/motion.css';
 import { App } from './app/App';
 
-render(<App />, document.getElementById('app')!);
+const root = document.getElementById('app')!;
+root.textContent = ''; // drop the crawler fallback in index.html; render() would keep it
+render(<App />, root);

@@ -11,6 +11,7 @@ test('first launch → Unit 0 and Unit 1, keyboard only @slow-on-windows-webkit'
   test.setTimeout(240_000);
   await freshStart(page);
   await expect(page.getByRole('heading', { name: 'How do you type today?' })).toBeVisible();
+  await expect(page.getByText('a free typing game to learn touch typing')).toHaveCount(0);
   await page.keyboard.press('1'); // "I'm new to touch typing"
   await expect(page.getByRole('heading', { name: /0\.1 · Sit ready/i })).toBeVisible();
 
