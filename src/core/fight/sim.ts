@@ -549,7 +549,14 @@ function crossTo(s: FightState, f: FighterState, o: FighterState, over?: boolean
 
 function keepApart(a: FighterState, b: FighterState) {
   // A jumper passes over the foe, so they may overlap and cross.
-  if (a.ragdoll || b.ragdoll || a.action.kind === 'jump' || b.action.kind === 'jump' || crossing(a) || crossing(b))
+  if (
+    a.ragdoll ||
+    b.ragdoll ||
+    a.action.kind === 'jump' ||
+    b.action.kind === 'jump' ||
+    crossing(a) ||
+    crossing(b)
+  )
     return;
   const dx = b.x - a.x;
   if (Math.abs(dx) >= MIN_GAP) return;
