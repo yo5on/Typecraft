@@ -163,6 +163,7 @@ function nextEnemy(m: Match) {
   m.sim = sim;
   m.tier = tier;
   m.ai = makeAi(m.opts, (Date.now() >>> 0) + m.kos, tier);
+  sim.fighters[1].weapon = m.ai ? weaponFor(tier) : null;
   m.nextAt = null;
 }
 
@@ -207,6 +208,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
       const m = match.current;
       m.opts = { aiOn, level, pace };
       m.ai = makeAi(m.opts, Date.now() >>> 0, m.tier);
+      m.sim.fighters[1].weapon = m.ai ? weaponFor(m.tier) : null;
     } else rematch();
   }, [aiOn, level, pace]);
 

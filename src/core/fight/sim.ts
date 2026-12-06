@@ -1,4 +1,5 @@
 import { sweepHit, type HurtZone } from './collision';
+import type { Weapon } from './gauntlet';
 import {
   DODGE,
   GUARD,
@@ -36,6 +37,16 @@ export const MAX_HP = 100;
 /** Preferred distance between fighters' roots, and the closest they may get. */
 const GAP = 1.0;
 const MIN_GAP = 0.5;
+/** How far a weapon reaches past the lead fist, in metres (matches where the drawn tip is). */
+export const WEAPON_REACH: Record<Weapon, number> = { stick: 0.6, axe: 0.62, sword: 0.8, spear: 1.12 };
+/**
+ * Share of the longer weapon's reach added to the fighting distance, so an armed fighter strikes from range
+ * while an unarmed one still steps in far enough to land (within the 0.8 m lunge cap).
+ */
+const STANDOFF = 0.6;
+/** Reach past the fist for this move: only lead-hand strikes swing the weapon. */
+const reachOf = (f: FighterState, limb: Limb = 'handF') => (f.weapon && limb === 'handF' ? WEAPON_REACH[f.weapon] : 0);
+const fightGap = (a: FighterState, b: FighterState) => GAP + STANDOFF * Math.max(reachOf(a), reachOf(b));
 const WALK_SPEED = 1.4;
 const STEP_TRIGGER = 0.12;
 const STEP_TICKS = 8;
@@ -135,6 +146,8 @@ export interface FighterState {
   joints: Joints;
   prevJoints: Joints;
   ragdoll: Ragdoll | null;
+  /** Held in the lead hand: lead-hand strikes hit along it, and the fighters stand further apart. */
+  weapon: Weapon | null;
 }
 
 export type FightEvent =
@@ -207,6 +220,7 @@ function createFighter(id: FighterId, gap: number): FighterState {
     joints,
     prevJoints: joints,
     ragdoll: null,
+    weapon: null,
   };
 }
 
@@ -293,7 +307,9 @@ function startAttack(s: FightState, f: FighterState, { move, power, skipWindup, 
   const chase = light ? 0 : o.action.kind === 'hitstun' ? CHASE : o.wobble > 0 ? FLINCH_CHASE : 0;
   // Letter strikes punch in place, so a flurry doesn't march the attacker into the foe.
   const lunge =
-    MOVES[move].lunge * (light ? 0 : 1) + chase + Math.max(0, Math.min(0.8, Math.abs(o.x - f.x) - GAP));
+    MOVES[move].lunge * (light ? 0 : 1) +
+    chase +
+    Math.max(0, Math.min(0.8, Math.abs(o.x - f.x) - GAP - STANDOFF * reachOf(f, MOVES[move].limb)));
   // Letter strikes leave the counter window open for the word's finisher.
   const counter = !light && f.counter > 0;
   if (!light) f.counter = 0;
@@ -397,7 +413,7 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
   if (Math.abs(f.vx) < 0.02) f.vx = 0;
   let walked = 0;
   if (f.action.kind === 'idle' && !o.ragdoll) {
-    const err = Math.abs(o.x - f.x) - GAP;
+    const err = Math.abs(o.x - f.x) - fightGap(f, o);
     if (Math.abs(err) > 0.02) walked = Math.sign(err) * Math.min(Math.abs(err) / 2, WALK_SPEED * DT);
     f.x += f.facing * walked;
   }
@@ -545,7 +561,13 @@ function resolveHits(s: FightState) {
       s.events.push({ kind: 'evade', fighter: o.id });
       continue;
     }
-    const hit = sweepHit(f.prevJoints[m.limb], f.joints[m.limb], m.hitRadius, o.joints);
+    const r = reachOf(f, m.limb);
+    // Armed: the tip's sweep, then the whole shaft from fist to tip. The weapon is taken as level at the strike.
+    const tip = (j: Joints) => v(j.handF.x + f.facing * r, j.handF.y);
+    const hit = r
+      ? (sweepHit(tip(f.prevJoints), tip(f.joints), m.hitRadius, o.joints) ??
+        sweepHit(f.joints.handF, tip(f.joints), m.hitRadius, o.joints))
+      : sweepHit(f.prevJoints[m.limb], f.joints[m.limb], m.hitRadius, o.joints);
     if (!hit) continue;
     a.hit = true;
     const blocked = o.action.kind === 'block' && o.action.t >= BLOCK_UP;
