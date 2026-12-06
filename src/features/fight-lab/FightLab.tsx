@@ -97,6 +97,8 @@ interface Match {
   cutting: { clip: Clip; left: number } | null;
   /** The player's latest knockout of an enemy, for watching again after the run. */
   lastKo: Clip | null;
+  /** The fight holds still until the player's first key. */
+  started: boolean;
 }
 
 /** A stretch of recorded states; the sim is pure, so drawing them again is the whole replay. */
@@ -181,6 +183,7 @@ function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
     history: [],
     cutting: null,
     lastKo: null,
+    started: false,
   };
 }
 
@@ -382,7 +385,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
         if (r.i >= r.clip.frames.length - 1) stopReplay();
         return;
       }
-      if (!l.paused) acc += dt * l.speed * (l.slowmo > 0 ? KO_SLOWMO : 1);
+      if (!l.paused && match.current.started) acc += dt * l.speed * (l.slowmo > 0 ? KO_SLOWMO : 1);
       for (; l.steps > 0; l.steps--) tick();
       while (acc >= TICK) {
         tick();
@@ -429,13 +432,17 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   const player = match.current.player;
   useTypingKeys(typing && !over && !paused, {
     onKey: (key, t) => {
+      match.current.started = true;
       lastKey.current = { key, n: lastKey.current.n + 1 };
       // Space jumps; up close it sometimes vaults over the enemy to its other side.
       if (key === ' ') queue.current.push({ fighter: 0, kind: 'jump' });
       else queue.current.push(...player.key(key, t));
       rerender((n) => n + 1);
     },
-    onTab: () => queue.current.push({ fighter: 0, kind: 'jump' }),
+    onTab: () => {
+      match.current.started = true;
+      queue.current.push({ fighter: 0, kind: 'jump' });
+    },
   });
 
   useEffect(() => {
@@ -462,7 +469,10 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
     release();
   }
 
-  const manual = (input: FightInput) => queue.current.push(input);
+  const manual = (input: FightInput) => {
+    match.current.started = true;
+    queue.current.push(input);
+  };
   const defense = player.defense;
   const a = player.attack;
 
