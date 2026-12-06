@@ -34,7 +34,8 @@ export type ImportResult =
 
 /** Parses and validates an exported file. Never trusts the file: wrong shapes are rejected, not repaired. */
 export function parseImport(text: string): ImportResult {
-  if (text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'File is too large to be a Typecraft save.' };
+  if (text.length > MAX_IMPORT_BYTES)
+    return { ok: false, error: 'File is too large to be a Typecraft save.' };
   let data: unknown;
   try {
     data = JSON.parse(text);

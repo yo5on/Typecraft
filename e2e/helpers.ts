@@ -37,6 +37,13 @@ function stepSignature() {
   return `${el.getAttribute('data-step')}|${detail}`;
 }
 
+/** Presses Space and waits for the step to move on, so a slow engine can't drop the next key press. */
+export async function nextStep(page: Page) {
+  const before = await page.evaluate(stepSignature);
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(stepSignature)).not.toBe(before);
+}
+
 /** Plays whatever lesson is on screen through to its summary, answering every step from the DOM. */
 export async function playLesson(page: Page) {
   const summary = page.getByRole('heading', { name: /^Lesson (complete|mastered)$/ });

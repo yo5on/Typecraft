@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { freshStart, playLesson, typeDrill } from './helpers';
+import { freshStart, nextStep, playLesson, typeDrill } from './helpers';
 
 test('first launch → Unit 0 and Unit 1, keyboard only @slow-on-windows-webkit', async ({
   page,
@@ -42,8 +42,8 @@ test('a capital typed with the same-hand Shift gets a reminder', async ({ page }
   await freshStart(page, { onboarded: true });
   await page.goto('./#/learn');
   await page.getByRole('button', { name: /^4\.1 · Left Shift/ }).click();
-  await page.keyboard.press('Space'); // demo J
-  await page.keyboard.press('Space'); // demo K
+  await nextStep(page); // demo J
+  await nextStep(page); // demo K
   const box = page.locator('[data-target]');
   await expect(box).toHaveAttribute('data-target', /^J/);
   // J is a right-hand letter: it needs the left Shift. Use the right one instead.
