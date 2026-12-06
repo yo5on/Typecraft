@@ -238,7 +238,8 @@ describe('AI opponent', () => {
     for (const r of results) for (const f of r.state.fighters) expect(Math.abs(f.x)).toBeLessThan(ARENA_HALF);
   }, 60_000);
 
-  const SEEDS = Array.from({ length: 8 }, (_, i) => i + 1);
+  // Enough fights that one lucky seed can't erase the gap between levels.
+  const SEEDS = Array.from({ length: 24 }, (_, i) => i + 1);
   const outcome = (level: Difficulty, opts?: { msPerKey?: number; relaxed?: boolean }) => {
     const rs = SEEDS.map((seed) => duel(level, seed, opts));
     return { rs, wins: rs.filter((r) => r.winner === 0).length };
@@ -351,6 +352,7 @@ describe('animation smoothness', () => {
             f.ragdoll ||
             f.facing !== facing[f.id] || // turning round after a jump over: an intended mirror
             a.kind === 'jump' || // a somersault spins fast on purpose
+            (a.kind === 'dodge' && a.to !== undefined) || // so does a roll through the foe
             (a.kind === 'attack' && a.t < MOVES[a.move].windupTicks + MOVES[a.move].strikeTicks + 2) ||
             (a.kind === 'hitstun' && a.t < 5) ||
             Math.abs(f.vx) > 1;

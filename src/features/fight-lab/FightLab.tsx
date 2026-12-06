@@ -133,11 +133,22 @@ const KEEP = 40;
  */
 function sentencePickers(rng: () => number) {
   const line = { words: [] as string[], attackAt: -1 };
+  // Shuffle bag: every sentence comes up once before any repeats, so each paragraph reads fresh.
+  let bag: string[] = [];
+  const next = () => {
+    if (!bag.length) {
+      bag = [...fightSentences];
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [bag[i], bag[j]] = [bag[j]!, bag[i]!];
+      }
+    }
+    return bag.pop()!;
+  };
   // shortcut: the text only grows (a few KB per long run), trim it if runs ever last for hours.
   const attack = () => {
     line.attackAt++;
-    while (line.words.length <= line.attackAt + KEEP)
-      line.words.push(...fightSentences[Math.floor(rng() * fightSentences.length)]!.split(' '));
+    while (line.words.length <= line.attackAt + KEEP) line.words.push(...next().split(' '));
     // Space jumps, so a word ends on its last letter.
     return line.words[line.attackAt]!;
   };
@@ -419,7 +430,7 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
   useTypingKeys(typing && !over && !paused, {
     onKey: (key, t) => {
       lastKey.current = { key, n: lastKey.current.n + 1 };
-      // Space jumps over the enemy and lands on its other side, like the reference game.
+      // Space jumps; up close it sometimes vaults over the enemy to its other side.
       if (key === ' ') queue.current.push({ fighter: 0, kind: 'jump' });
       else queue.current.push(...player.key(key, t));
       rerender((n) => n + 1);

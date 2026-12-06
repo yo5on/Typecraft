@@ -39,6 +39,9 @@ export const MAX_HP = 100;
 /** Preferred distance between fighters' roots, and the closest they may get. */
 const GAP = 1.0;
 const MIN_GAP = 0.5;
+/** A jump or dodge can only cross a foe this close, m, and does so this often unless told. */
+const CROSS_RANGE = 2.2;
+const CROSS_CHANCE = 0.5;
 /** How far a weapon reaches past the lead fist, in metres (matches where the drawn tip is). */
 export const WEAPON_REACH: Record<Weapon, number> = { stick: 0.6, axe: 0.62, sword: 0.8, spear: 1.12 };
 /**
@@ -129,7 +132,8 @@ export type Action =
   /** `down`: the tick it landed from a juggle; it sits on the floor until `dur`. */
   | { kind: 'hitstun'; t: number; dur: number; zone: HurtZone; strength: number; down?: number }
   | { kind: 'block'; t: number; dur: number }
-  | { kind: 'dodge'; t: number }
+  /** `from`/`to`: a roll through the foe to its other side, instead of a step back. */
+  | { kind: 'dodge'; t: number; from?: number; to?: number }
   /** Hopping over the foe: x travels from `from` to `to` over the flight; height comes from y/vy. */
   | { kind: 'jump'; t: number; from: number; to: number }
   | { kind: 'ko' };
@@ -234,9 +238,9 @@ export type FightInput =
   /** Raise (or keep holding) the guard for BLOCK_TICKS. Only from idle or an existing block. */
   | { fighter: FighterId; kind: 'block' }
   /** Step back out of reach. Only from idle or a block. */
-  | { fighter: FighterId; kind: 'dodge' }
-  /** Somersault on the spot. Only from idle or a block, on the ground. */
-  | { fighter: FighterId; kind: 'jump' };
+  | { fighter: FighterId; kind: 'dodge'; over?: boolean }
+  /** Somersault on the spot. Only from idle or a block, on the ground. `over`: vault over a close foe and swap sides. */
+  | { fighter: FighterId; kind: 'jump'; over?: boolean };
 
 function createFighter(id: FighterId, gap: number): FighterState {
   const facing = id === 0 ? 1 : -1;
@@ -334,16 +338,24 @@ function applyInput(s: FightState, i: FightInput) {
       if (f.action.kind === 'block') f.action.dur = Math.max(f.action.dur, f.action.t + BLOCK_TICKS);
       else if (free) f.action = { kind: 'block', t: 0, dur: BLOCK_TICKS };
       break;
-    case 'dodge':
+    case 'dodge': {
       if (!free) break;
-      f.action = { kind: 'dodge', t: 0 };
-      f.vx = -f.facing * DODGE_SPEED;
+      const o = s.fighters[1 - f.id]!;
+      const to = o.ragdoll ? null : crossTo(s, f, o, i.over);
+      if (to !== null) {
+        f.action = { kind: 'dodge', t: 0, from: f.x, to };
+        f.vx = 0;
+      } else {
+        f.action = { kind: 'dodge', t: 0 };
+        f.vx = -f.facing * DODGE_SPEED;
+      }
       break;
+    }
     case 'jump': {
       const o = s.fighters[1 - f.id]!;
       if (!free || f.y > 0 || o.ragdoll) break;
-      // Straight up and down on the spot, like the reference game.
-      f.action = { kind: 'jump', t: 0, from: f.x, to: f.x };
+      // On the spot, like the reference game, unless it vaults over a close foe.
+      f.action = { kind: 'jump', t: 0, from: f.x, to: crossTo(s, f, o, i.over) ?? f.x };
       f.vx = 0;
       f.vy = JUMP_VY;
       f.y = 0.001; // airborne from this tick, so gravity takes over
@@ -398,7 +410,7 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
   }
   // Turn to face the foe only when free: a strike or a jump keeps its direction, and a crossed fighter turns
   // round (an instant mirror, like 2D fighting games) once it is done.
-  if (f.action.kind !== 'attack' && f.action.kind !== 'jump') f.facing = o.x >= f.x ? 1 : -1;
+  if (f.action.kind !== 'attack' && f.action.kind !== 'jump' && !crossing(f)) f.facing = o.x >= f.x ? 1 : -1;
   if (f.counter > 0) f.counter--;
 
   const idle = idlePose(s.tick, f);
@@ -444,6 +456,7 @@ function updateFighter(s: FightState, f: FighterState, o: FighterState) {
     follow = 0.6;
   } else if (a.kind === 'dodge') {
     a.t++;
+    if (a.to !== undefined) f.x = lerp(a.from!, a.to, easeInOut(a.t / DODGE_TICKS));
     target = lerpPose(idle, DODGE, Math.sin(Math.PI * Math.min(1, a.t / DODGE_TICKS)) ** 0.6);
     follow = 0.5;
     if (a.t >= DODGE_TICKS) f.action = { kind: 'idle' };
@@ -519,9 +532,25 @@ function endAttack(f: FighterState) {
   f.action = { kind: 'idle' };
 }
 
+/** Rolling through the foe: it passes them, so they may overlap and it keeps its direction until done. */
+const crossing = (f: FighterState) => f.action.kind === 'dodge' && f.action.to !== undefined;
+
+/**
+ * Where a jump or dodge lands if it crosses over a close foe: as far past them as it started before them. Without
+ * `over` it is a coin toss, seeded by the tick so the sim stays deterministic. Null: it stays on its own side.
+ */
+function crossTo(s: FightState, f: FighterState, o: FighterState, over?: boolean): number | null {
+  const coin = Math.abs(Math.sin((s.tick * 2 + f.id) * 12.9898) * 43758.5453) % 1;
+  if (!(over ?? coin < CROSS_CHANCE) || Math.abs(o.x - f.x) >= CROSS_RANGE) return null;
+  const wall = ARENA_HALF - 0.4;
+  const past = Math.max(-wall, Math.min(wall, 2 * o.x - f.x));
+  return Math.abs(past - o.x) >= MIN_GAP && Math.sign(past - o.x) !== Math.sign(f.x - o.x) ? past : null;
+}
+
 function keepApart(a: FighterState, b: FighterState) {
   // A jumper passes over the foe, so they may overlap and cross.
-  if (a.ragdoll || b.ragdoll || a.action.kind === 'jump' || b.action.kind === 'jump') return;
+  if (a.ragdoll || b.ragdoll || a.action.kind === 'jump' || b.action.kind === 'jump' || crossing(a) || crossing(b))
+    return;
   const dx = b.x - a.x;
   if (Math.abs(dx) >= MIN_GAP) return;
   const push = (MIN_GAP - Math.abs(dx)) / 2;
@@ -595,8 +624,9 @@ function solveFighter(f: FighterState): Joints {
     const other = f.feet[side === 'F' ? 'B' : 'F'];
     const local = p[key];
     const desired = f.x + f.facing * local.x;
-    // A foot mid-step lands first, so a kick charging up during a step can't snap it across.
-    if (local.y > 0.04 && !foot.step) {
+    // A foot mid-step lands first, so a kick charging up during a step can't snap it across. In the air there is
+    // nothing to land on, so a kick takes the foot straight away.
+    if (local.y > 0.04 && (!foot.step || f.y > 0)) {
       // The pose lifts this foot (a kick): it follows the pose and re-plants wherever it lands.
       foot.x = desired;
       foot.step = null;

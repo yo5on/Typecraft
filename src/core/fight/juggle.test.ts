@@ -80,7 +80,7 @@ describe('jumping', () => {
   it('somersaults on the spot and lands where it took off, still facing the foe', () => {
     let s: FightState = createFight();
     const x0 = s.fighters[0].x;
-    s = step(s, [{ fighter: 0, kind: 'jump' }]);
+    s = step(s, [{ fighter: 0, kind: 'jump', over: false }]);
     let peak = 0;
     for (let i = 0; i < 120; i++) {
       s = step(s);
@@ -94,6 +94,18 @@ describe('jumping', () => {
     expect(p.x).toBeLessThan(o.x);
     expect(p.facing).toBe(1);
     expect(o.facing).toBe(-1);
+  });
+
+  it('a vault or a roll through a close foe swaps sides, and both turn to face each other', () => {
+    for (const kind of ['jump', 'dodge'] as const) {
+      let s: FightState = createFight();
+      s = step(s, [{ fighter: 0, kind, over: true }]);
+      for (let i = 0; i < 120; i++) s = step(s);
+      const [p, o] = s.fighters;
+      expect(p.x, kind).toBeGreaterThan(o.x);
+      expect(p.facing, kind).toBe(-1);
+      expect(o.facing, kind).toBe(1);
+    }
   });
 
   it('can be knocked out of the air', () => {

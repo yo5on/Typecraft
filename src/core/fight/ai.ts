@@ -91,6 +91,8 @@ const LETTER_TICKS = 12;
 const PATIENCE = 150;
 /** Ticks before the first attack, so the player can read the prompt and start typing. */
 const OPENING_REST = 180;
+/** Chance per idle tick between attacks that it vaults over the player: about once every 10 s of rest. */
+const JUMP_CHANCE = 1 / 600;
 
 /**
  * A simple opponent. It only sends the same inputs a player can, and it is deterministic for a given seed and
@@ -107,6 +109,8 @@ const OPENING_REST = 180;
  */
 export class FightAi {
   private rng: () => number;
+  /** Its own stream, so adding jumps left every other choice the AI makes unchanged. */
+  private jumpRng: () => number;
   private plan: { move: MoveId; t: number; dur: number } | null = null;
   private rest: number;
   private seen = 0;
@@ -134,6 +138,7 @@ export class FightAi {
     this.heavy = usable(HEAVY);
     this.letters = usable(LETTER_MOVES);
     this.rng = seededRng(seed);
+    this.jumpRng = seededRng(seed ^ 0x9e3779b9);
     this.rest = OPENING_REST;
   }
 
@@ -177,6 +182,9 @@ export class FightAi {
     if (me.counter === 0) this.counterRolled = false;
 
     const idle = me.action.kind === 'idle';
+    // Now and then, between attacks, jump and maybe vault over the player so the sides swap.
+    if (idle && !this.plan && this.rest > 0 && foe.action.kind === 'idle' && this.jumpRng() < JUMP_CHANCE)
+      return [{ fighter, kind: 'jump', over: true }];
     if (idle && this.rest > 0) this.rest--;
     if (!this.plan && idle && this.rest <= 0 && foe.action.kind !== 'ko') {
       const heavy = this.rng() < L.heavy;
