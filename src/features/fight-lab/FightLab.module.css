@@ -78,6 +78,29 @@
   transition: width var(--dur-base) var(--ease-out);
 }
 
+/* Phones: score on its own row, and each name above its bar, so the bars keep their width. */
+@media (max-width: 600px) {
+  .hud {
+    grid-template-columns: 1fr 1fr;
+    row-gap: var(--sp-4);
+  }
+  .fps {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .hp {
+    grid-template-columns: 1fr 3ch 3ch;
+    row-gap: var(--sp-4);
+  }
+  .hp > :first-child {
+    grid-column: 1 / -1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .canvasWrap {
   position: relative;
   min-height: 0;
