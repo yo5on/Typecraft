@@ -16,8 +16,8 @@
   gap: var(--sp-16);
 }
 
-/* Narrow: the arena gets a fixed share of the height instead of the leftovers (which can be zero once the prompt
- * wraps), and the settings panel scrolls into view below it. */
+/* Narrow: HUD, arena and prompt fill the visible height (which shrinks when a phone keyboard opens), with a floor
+ * on the arena; the settings panel scrolls into view below. */
 @media (max-width: 960px) {
   .layout {
     display: flex;
@@ -27,8 +27,23 @@
   .layout > * {
     flex: none; /* content height: overflow and scroll instead of squeezing the arena */
   }
-  .canvasWrap {
-    height: clamp(180px, 45dvh, 480px);
+  .layout .stage {
+    height: 100%;
+    grid-template-rows: auto minmax(80px, 1fr) auto;
+    gap: var(--sp-8);
+  }
+}
+
+/* Phones: a smaller prompt so arena and text both fit above the keyboard. Beats the text-size setting. */
+@media (max-width: 600px) {
+  .stage .prompt > div {
+    --type-size: 18px;
+  }
+  .prompt {
+    min-height: 0;
+  }
+  .prompt .meta {
+    display: none;
   }
 }
 
@@ -125,19 +140,44 @@
   background: rgb(0 0 0 / 0.7);
   backdrop-filter: blur(3px);
   border-radius: var(--radius-card);
+  padding: var(--sp-16);
+  overflow-y: auto;
+}
+
+/* Phones: the arena is too small to hold the results, so they cover the screen. */
+@media (max-width: 600px) {
+  .result {
+    position: fixed;
+    z-index: 10;
+    border-radius: 0;
+    background: rgb(0 0 0 / 0.85);
+  }
 }
 
 .resultTitle {
   font-family: var(--font-display);
-  font-size: var(--fs-64);
+  font-size: clamp(var(--fs-28), 10vw, var(--fs-64));
   color: var(--accent);
   letter-spacing: 0.06em;
+  text-align: center;
 }
 
 .stats {
   display: flex;
-  gap: var(--sp-24);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-16) var(--sp-24);
   margin: 0;
+}
+
+@media (max-width: 600px) {
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .stats dt {
+    text-align: center;
+  }
 }
 
 .stats div {

@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { Icon } from './Icon';
 import s from './Screen.module.css';
 
@@ -17,6 +18,22 @@ export function Screen({
   fill?: boolean;
   children: ComponentChildren;
 }) {
+  // Phone keyboards cover the page without shrinking 100dvh (iOS), so a fill screen tracks the visible area.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!fill || !vv) return;
+    const fit = () => {
+      document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+      scrollTo(0, 0); // iOS scrolls the page up to the focused field; the screen is already fitted
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      document.documentElement.style.removeProperty('--vvh');
+    };
+  }, [fill]);
+
   return (
     <div class={fill ? `${s.screen} ${s.fill}` : s.screen}>
       <header class={s.header}>

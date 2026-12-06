@@ -59,7 +59,7 @@
   max-width: none;
   /* Exactly the window: no flex growth, and content can't push it taller. */
   flex: none;
-  height: 100dvh;
+  height: var(--vvh, 100dvh);
   min-height: 0;
   overflow: hidden;
   padding: var(--sp-12) var(--sp-24);
@@ -69,4 +69,14 @@
 }
 .fill .body {
   min-height: 0;
+}
+/* Phones: every pixel above the keyboard counts. */
+@media (max-width: 600px) {
+  .fill {
+    padding: var(--sp-8) var(--sp-12);
+  }
+  .fill .header {
+    height: 36px;
+    margin-bottom: var(--sp-8);
+  }
 }
