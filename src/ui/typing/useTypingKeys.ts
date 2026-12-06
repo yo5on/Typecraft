@@ -54,6 +54,7 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
     // Android keyboards send keydown "Unidentified", so read what lands in the field instead.
     let field: HTMLTextAreaElement | null = null;
     let onTap: ((e: Event) => void) | null = null;
+    let onTouchStart: ((e: Event) => void) | null = null;
     if (matchMedia('(pointer: coarse)').matches) {
       const f = (field = document.createElement('textarea'));
       f.setAttribute('aria-label', 'Typing input');
@@ -76,13 +77,24 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
       document.body.append(f);
       f.addEventListener('focus', () => setFocused(true));
       f.addEventListener('blur', () => setFocused(false));
+      let start = { x: 0, y: 0 };
+      onTouchStart = (e) => {
+        const p = (e as TouchEvent).changedTouches[0];
+        if (p) start = { x: p.clientX, y: p.clientY };
+      };
       onTap = (e) => {
         if ((e.target as HTMLElement | null)?.closest('button, a, input, textarea, select, dialog')) return;
+        const p = (e as TouchEvent).changedTouches[0];
+        if (p && Math.hypot(p.clientX - start.x, p.clientY - start.y) > 10) return; // a scroll, not a tap
+        // The tap's own mouse events would move focus off the field again.
+        e.preventDefault();
         // Android keeps the field focused after its keyboard is dismissed; refocusing brings the keyboard back.
         f.blur();
         f.focus();
       };
-      addEventListener('click', onTap);
+      // touchend, not click: iOS fires no click for a tap on plain text or a canvas.
+      addEventListener('touchstart', onTouchStart, { passive: true });
+      addEventListener('touchend', onTap);
       f.focus();
     }
     // Capture phase, so this runs before the app-wide Esc handler.
@@ -90,7 +102,8 @@ export function useTypingKeys(active: boolean, handlers: TypingKeyHandlers) {
     addEventListener('keyup', onKeyUp, { capture: true });
     addEventListener('blur', onBlur);
     return () => {
-      if (onTap) removeEventListener('click', onTap);
+      if (onTap) removeEventListener('touchend', onTap);
+      if (onTouchStart) removeEventListener('touchstart', onTouchStart);
       field?.remove();
       setFocused(false);
       removeEventListener('keydown', onKeyDown, { capture: true });
