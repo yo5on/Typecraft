@@ -16,6 +16,7 @@ const screens: Record<Route, () => preact.JSX.Element> = {
   fight: () => <FightLoader />,
   practice: () => <PracticeScreen />,
   'fight-lab': () => (import.meta.env.DEV ? <FightLoader dev /> : <MenuScreen />),
+  versus: () => <FightLoader versus />,
   stats: () => <StatsScreen />,
 };
 
@@ -33,7 +34,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.mode = current === 'fight' || current === 'fight-lab' ? 'fight' : 'calm';
+    document.documentElement.dataset.mode =
+      current === 'fight' || current === 'fight-lab' || current === 'versus' ? 'fight' : 'calm';
     // Move focus into the new screen so keyboard users start at the top of it.
     document.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }, [current]);
@@ -58,10 +60,11 @@ export function App() {
 }
 
 /** Loaded on demand, so the menu, Learning and Practice don't ship the fight code. */
-function FightLoader({ dev = false }: { dev?: boolean }) {
+function FightLoader({ dev = false, versus = false }: { dev?: boolean; versus?: boolean }) {
   const [Lab, setLab] = useState<((p: { dev?: boolean }) => preact.JSX.Element) | null>(null);
   useEffect(() => {
-    void import('../features/fight-lab/FightLab').then((m) => setLab(() => m.FightLab));
+    if (versus) void import('../features/fight-lab/Versus').then((m) => setLab(() => m.Versus));
+    else void import('../features/fight-lab/FightLab').then((m) => setLab(() => m.FightLab));
   }, []);
   return Lab ? <Lab dev={dev} /> : null;
 }

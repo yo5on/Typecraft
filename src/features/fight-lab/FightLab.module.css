@@ -456,3 +456,46 @@
   pointer-events: none;
   animation: callout 0.25s var(--ease-out) both;
 }
+
+/* Fight a friend: the room lobby. */
+.lobby {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--sp-16);
+  max-width: 28rem;
+  margin: auto;
+  text-align: center;
+}
+
+.code {
+  font-size: 2.5rem;
+  letter-spacing: 0.2em;
+}
+
+.join {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.join label {
+  width: 100%;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+
+.codeInput {
+  width: 8ch;
+  padding: var(--sp-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--bg-1);
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  text-align: center;
+}

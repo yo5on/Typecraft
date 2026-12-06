@@ -131,7 +131,7 @@ const KEEP = 40;
  * An endless paragraph of real sentences, typed like Free Practice. Attack words are taken in order; a defence
  * takes over the rest of the word being typed (TypingFighter's inline mode), so the caret never jumps.
  */
-function sentencePickers(rng: () => number) {
+export function sentencePickers(rng: () => number) {
   const line = { words: [] as string[], attackAt: -1 };
   // Shuffle bag: every sentence comes up once before any repeats, so each paragraph reads fresh.
   let bag: string[] = [];
@@ -156,7 +156,7 @@ function sentencePickers(rng: () => number) {
 }
 
 /** The attack word and the two after it: a defence can run on past the end of the attack word. */
-const upcoming = (l: Match['line']) => l.words.slice(l.attackAt, l.attackAt + 3).join(' ');
+export const upcoming = (l: Match['line']) => l.words.slice(l.attackAt, l.attackAt + 3).join(' ');
 
 function newMatch(aiOn: boolean, level: Opponent, pace: Pace): Match {
   const seed = Date.now() >>> 0;
@@ -647,6 +647,13 @@ export function FightLab({ dev = false }: { dev?: boolean }) {
             </Button>
           </section>
 
+          <section>
+            <h2>Friend</h2>
+            <Button variant="primary" onClick={() => navigate('versus')}>
+              Fight a friend online
+            </Button>
+          </section>
+
           {dev && (
             <>
               <section>
@@ -804,7 +811,7 @@ function Switch({
   );
 }
 
-function HpBar({
+export function HpBar({
   label,
   hp,
   max,
@@ -858,7 +865,7 @@ function StyleMeter({ points }: { points: number }) {
  * The word to type, big and bold over the fight, with the next letter in a filled box and the following word small,
  * so a glance between strikes is enough. `pos` counts from the start of `text`; typed letters stay, dimmed.
  */
-function FightPrompt({ text, pos }: { text: string; pos: number }) {
+export function FightPrompt({ text, pos }: { text: string; pos: number }) {
   let at = 0;
   const words = text.split(' ').map((w) => {
     const start = at;
